@@ -1,0 +1,63 @@
+#!/bin/bash
+# =====================================
+#           ディスク調査関数定義
+# =====================================
+
+# ----------------
+#     関数定義
+# ----------------
+disk.usage() {
+  # 指定したパスのファイルシステム使用量を表示します
+  # param1 パス（デフォルト: .）
+  # stdout ファイルシステムの使用量
+  # returnCd 0:正常 1:パスが存在しない、またはdfを実行できない
+  command -v df >/dev/null 2>&1 || return 1
+
+  local path="${1:-.}"
+  [[ -e "$path" ]] || return 1
+  df -hP -- "$path"
+}
+
+disk.largest() {
+  # 指定したディレクトリ内で容量が大きいファイルまたはディレクトリを表示します
+  # opt: n 件数（デフォルト: 10）
+  # param1 検索対象パス（デフォルト: .）
+  # stdout バイト数、パス
+  # returnCd 0:正常 1:引数が不正または検索対象が存在しない
+  command -v du >/dev/null 2>&1 || return 1
+  command -v sort >/dev/null 2>&1 || return 1
+
+  local count=10
+  local OPTIND
+  while getopts :n: OPT;do
+    case "$OPT" in
+      n)
+        count="$OPTARG"
+        ;;
+      *)
+        return 1
+        ;;
+    esac
+  done
+  shift $((OPTIND - 1))
+
+  [[ "$count" =~ ^[1-9][0-9]*$ ]] || return 1
+  local path="${1:-.}"
+  [[ -e "$path" ]] || return 1
+
+  du -ab -- "$path" 2>/dev/null |
+    sort -rn |
+    head -n "$count"
+}
+
+disk.inodes() {
+  # 指定したパスのファイルシステムのinode使用量を表示します
+  # param1 パス（デフォルト: .）
+  # stdout inodeの使用量
+  # returnCd 0:正常 1:パスが存在しない、またはdfを実行できない
+  command -v df >/dev/null 2>&1 || return 1
+
+  local path="${1:-.}"
+  [[ -e "$path" ]] || return 1
+  df -iP -- "$path"
+}

@@ -1,0 +1,62 @@
+#!/bin/bash
+# =====================================
+#           プロセス調査関数定義
+# =====================================
+
+# ----------------
+#     関数定義
+# ----------------
+proc.search() {
+  # プロセス名またはコマンドラインからプロセスを検索します
+  # param1 検索文字列（省略時は全プロセス）
+  # stdout PID、PPID、ユーザー、コマンド、引数
+  # returnCd 0:一致した 1:一致しないか、psを実行できない
+  command -v ps >/dev/null 2>&1 || return 1
+
+  local pattern="${1:-}"
+  if [[ -z "$pattern" ]];then
+    ps -eo pid=,ppid=,user=,comm=,args= --sort=pid
+  else
+    ps -eo pid=,ppid=,user=,comm=,args= --sort=pid |
+      awk -v pattern="$pattern" -v own="${BASHPID}" '
+        BEGIN { IGNORECASE=1 }
+        $1 == own || $4 == "awk" || $4 == "grep" || $4 == "ps" { next }
+        index($0, pattern) { print; found=1 }
+        END { exit(found ? 0 : 1) }
+      '
+  fi
+}
+
+proc.tree() {
+  # 指定したプロセスを起点にプロセスツリーを表示します
+  # param1 PID（省略時は全プロセス）
+  # stdout プロセスツリー
+  # returnCd 0:正常 1:PIDが不正またはツリーを取得できない
+  local pid="${1:-}"
+  if [[ -n "$pid" && ! "$pid" =~ ^[0-9]+$ ]];then
+    return 1
+  fi
+
+  if command -v pstree >/dev/null 2>&1;then
+    if [[ -n "$pid" ]];then
+      pstree -aps "$pid" 2>/dev/null
+    else
+      pstree -ap 2>/dev/null
+    fi
+  else
+    ps -ef --forest 2>/dev/null
+  fi
+}
+
+proc.openFiles() {
+  # 指定したパスまたはプロセスが開いているファイルを表示します
+  # param1+ ファイルパスまたは検索対象（省略時は全ファイル）
+  # stdout lsofの一覧
+  # returnCd lsofの終了コード
+  command -v lsof >/dev/null 2>&1 || return 1
+  if [[ "$#" -eq 0 ]];then
+    lsof -nP
+  else
+    lsof -nP -- "$@" 2>/dev/null
+  fi
+}
