@@ -7,15 +7,67 @@ base="$(cd $(dirname ${BASH_SOURCE:-$0}); pwd)"
 # ----------------
 #     関数定義
 # ----------------
+ref.list() {
+  # 指定したカテゴリの関数一覧と概要を表示します
+  # opt: l 全てのライブラリまたは指定カテゴリの関数一覧を表示
+  # param1 カテゴリ名（省略時は全ライブラリ）
+  # stdout 関数名、概要をタブ区切りで表示
+  # returnCd 0:正常 1:カテゴリが存在しない
+  local category="${1:-}"
+
+  if [[ -n "$category" && "$category" != -* && ! -f "$base/$category" ]];then
+    return 1
+  fi
+
+  local -a files=()
+  if [[ -n "$category" && -f "$base/$category" ]];then
+    files=( "$base/$category" )
+  else
+    while IFS= read -r file;do
+      files+=( "$file" )
+    done < <(find "$base" -maxdepth 1 -type f | sort)
+  fi
+
+  local file
+  local line
+  local name
+  local summary
+  local name_width=32
+  for file in "${files[@]}";do
+    while IFS= read -r line || [[ -n "$line" ]];do
+      if [[ "$line" =~ ^([a-zA-Z_][a-zA-Z0-9_.]*)\(\)[[:space:]]*(\{|$|\()[[:space:]]*$ ]];then
+        name="${BASH_REMATCH[1]}"
+        summary=
+        while IFS= read -r line || [[ -n "$line" ]];do
+          if [[ "$line" =~ ^[[:space:]]*\#[[:space:]]?(.*)$ ]];then
+            summary="${BASH_REMATCH[1]}"
+            break
+          fi
+          [[ "$line" =~ ^[[:space:]]*$ ]] && continue
+          break
+        done
+        [[ -n "$summary" ]] && printf '%-*s  %s\n' "$name_width" "$name" "$summary"
+      fi
+    done < "$file"
+  done
+  return 0
+}
+
 ref() {
   # 指定された関数が既に読み込まれている場合に、その定義を表示します
   # このディレクトリに定義された関数以外は type コマンドの結果を返します
-  # param1 関数名
+  # opt: l 関数一覧を表示
+  # param1 関数名またはカテゴリ名（省略時は一覧）
   # stdout 関数定義
   # returnCd 0:正常 1:関数名が指定されていない
   if [[ "$#" -eq 0 ]];then
-    echo "usage: ref <funcname>" 1>&2
+    echo "usage: ref <funcname> | ref -l [category]" 1>&2
     return 1
+  fi
+  if [[ "$1" == "-l" || "$1" == "--list" || "$1" == "list" ]];then
+    shift
+    ref.list "$@"
+    return
   fi
   if [[ $(cat "${BASH_SOURCE:-$0}" | grep -e "^${1}.*(" | wc -l) -ne 0 ]];then
     cat "${BASH_SOURCE:-$0}" | sed -n -e "/^${1}.*{/,/^}/p"

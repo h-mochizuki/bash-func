@@ -9,7 +9,7 @@ setup() {
   echo "status: ${status}"
   echo "output: ${output}"
   [ "$status" -eq 1 ]
-  [[ "${output}" =~ "usage: ref <funcname>" ]]
+  [[ "${output}" =~ "usage: ref" ]]
 }
 
 @test "ref should display its own definition" {
@@ -54,4 +54,52 @@ setup() {
   echo "output: ${output}"
   [ "$status" -eq 1 ] # `type` command returns 1 for not found
   [[ "${output}" =~ "not found" ]]
+}
+
+@test "ref -l should list functions with summaries" {
+  run ref -l proc
+  echo "status: ${status}"
+  echo "output: ${output}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"proc.search"* ]]
+  [[ "$output" == *"プロセス名またはコマンドラインからプロセスを検索します"* ]]
+  [[ "$output" == *"proc.tree"* ]]
+  [[ "$output" == *"proc.openFiles"* ]]
+}
+
+@test "ref --list should list disk functions" {
+  run ref --list disk
+  echo "status: ${status}"
+  echo "output: ${output}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"disk.usage"* ]]
+  [[ "$output" == *"disk.largest"* ]]
+  [[ "$output" == *"disk.inodes"* ]]
+}
+
+@test "ref list should list network functions" {
+  run ref list net
+  echo "status: ${status}"
+  echo "output: ${output}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"net.ports"* ]]
+  [[ "$output" == *"net.connections"* ]]
+}
+
+@test "ref -l should reject an unknown category" {
+  run ref -l unknown-category
+  echo "status: ${status}"
+  echo "output: ${output}"
+  [ "$status" -eq 1 ]
+  [ "$output" = '' ]
+}
+
+@test "ref.list should list all functions" {
+  run ref.list
+  echo "status: ${status}"
+  echo "output: ${output}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"ref.list"* ]]
+  [[ "$output" == *"file.size"* ]]
+  [[ "$output" == *"proc.search"* ]]
 }
