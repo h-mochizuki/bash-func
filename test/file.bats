@@ -133,6 +133,67 @@ teardown() {
   [[ "${output}" =~ md5sum.*$ ]]
 }
 
+@test "file.changedSince : 基準時刻より新しいファイルを返す" {
+  local old="${BATS_TEST_TMPDIR}/old.txt"
+  local new="${BATS_TEST_TMPDIR}/new.txt"
+  echo old > "$old"
+  echo new > "$new"
+  touch -d '2020-01-01 00:00:00' "$old"
+  touch -d '2021-01-01 00:00:00' "$new"
+
+  run file.changedSince '2020-06-01 00:00:00' "$BATS_TEST_TMPDIR"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$new" ]
+}
+
+@test "file.changedSince : UNIXタイムスタンプを使える" {
+  local file="${BATS_TEST_TMPDIR}/timestamp.txt"
+  echo timestamp > "$file"
+  touch -d '2021-01-01 00:00:00' "$file"
+
+  run file.changedSince 1577836800 "$file"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$file" ]
+}
+
+@test "file.changedSince : 基準時刻未指定は失敗する" {
+  run file.changedSince
+  [ "$status" -eq 1 ]
+  [ "$output" = '' ]
+}
+
+@test "file.duplicates : 重複ファイルを返す" {
+  local first="${BATS_TEST_TMPDIR}/first file.txt"
+  local second="${BATS_TEST_TMPDIR}/second file.txt"
+  local unique="${BATS_TEST_TMPDIR}/unique.txt"
+  echo duplicate > "$first"
+  echo duplicate > "$second"
+  echo unique > "$unique"
+
+  run file.duplicates "$BATS_TEST_TMPDIR"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"$first"* ]]
+  [[ "$output" == *"$second"* ]]
+  [[ "$output" != *"$unique"* ]]
+}
+
+@test "file.duplicates : 重複がなければ空出力" {
+  local first="${BATS_TEST_TMPDIR}/only-a.txt"
+  local second="${BATS_TEST_TMPDIR}/only-b.txt"
+  echo a > "$first"
+  echo b > "$second"
+
+  run file.duplicates "$first" "$second"
+  [ "$status" -eq 0 ]
+  [ "$output" = '' ]
+}
+
+@test "file.duplicates : 存在しない検索対象は失敗する" {
+  run file.duplicates "${BATS_TEST_TMPDIR}/not-found"
+  [ "$status" -eq 1 ]
+  [ "$output" = '' ]
+}
+
 @test "file.eval : empty" {
   run file.eval
   echo "status: ${status}"

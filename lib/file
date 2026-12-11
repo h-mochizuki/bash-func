@@ -162,6 +162,93 @@ file.isSame() {
   fi
 }
 
+file.changedSince() {
+  # 指定した時刻以降に更新されたファイルを返します
+  # param1 基準時刻（日時文字列またはUNIXタイムスタンプ）
+  # param2+ 検索対象パス（デフォルト: .）
+  # stdout 更新されたファイルパス
+  # returnCd 0:正常終了 1:基準時刻が指定されていない
+  [[ "$#" -eq 0 ]] && return 1
+
+  local threshold="$1"
+  shift
+  local -a paths=( "$@" )
+  [[ "${#paths[@]}" -eq 0 ]] && paths=( "." )
+
+  local epoch
+  if [[ "$threshold" =~ ^[0-9]+([.][0-9]+)?$ ]];then
+    epoch="$threshold"
+  else
+    epoch=$(date -d "$threshold" +%s 2>/dev/null) || return 1
+  fi
+
+  local path
+  for path in "${paths[@]}";do
+    if [[ -f "$path" ]];then
+      if (( $(stat -c %Y -- "$path") >= ${epoch%.*} ));then
+        printf '%s\n' "$path"
+      fi
+    elif [[ -d "$path" ]];then
+      find "$path" -type f -newermt "@${epoch%.*}" -print 2>/dev/null
+    fi
+  done
+  return 0
+}
+
+file.duplicates() {
+  # 指定したディレクトリまたはファイル内で、内容が重複するファイルを返します
+  # param1+ 検索対象パス（デフォルト: .）
+  # stdout 重複するファイルパス（重複グループごと）
+  # returnCd 0:正常終了 1:検索対象のファイルまたはディレクトリが存在しない
+  local -a paths=( "$@" )
+  [[ "${#paths[@]}" -eq 0 ]] && paths=( "." )
+
+  local path
+  local -a existing=()
+  for path in "${paths[@]}";do
+    [[ -e "$path" ]] || return 1
+    existing+=( "$path" )
+  done
+
+  local -a files=()
+  while IFS= read -r -d '' path; do
+    files+=( "$path" )
+  done < <(
+    for path in "${existing[@]}";do
+      if [[ -f "$path" ]];then
+        printf '%s\0' "$path"
+      elif [[ -d "$path" ]];then
+        find "$path" -type f -print0 2>/dev/null
+      fi
+    done
+  )
+
+  [[ "${#files[@]}" -eq 0 ]] && return 0
+
+  declare -A hashes
+  declare -A hash_groups
+  local hash
+  local -a duplicate_hashes=()
+  for path in "${files[@]}";do
+    hash=$(sha256sum -- "$path" 2>/dev/null)
+    [[ -n "$hash" ]] || continue
+    hash="${hash%% *}"
+
+    if [[ -n "${hashes[$hash]+x}" ]];then
+      if [[ "${hash_groups[$hash]}" != "printed" ]];then
+        duplicate_hashes+=( "$hash" )
+        hash_groups[$hash]="marked"
+      fi
+    fi
+    hashes[$hash]+=$'\n'"$path"
+  done
+
+  for hash in "${duplicate_hashes[@]}";do
+    printf '%s\n' "${hashes[$hash]}" | sed '1d'
+  done
+  return 0
+}
+
 file.eval() {
   # ファイルに含まれる環境変数やスクリプトを評価した文字列を返します
   # ファイルが指定された場合は、入力ストリームより優先します
