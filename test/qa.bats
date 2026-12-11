@@ -56,6 +56,14 @@ setup() {
   [ "${output}" == '' ]
 }
 
+@test "qa.yn : custom question" {
+  run qa.yn "Continue?" <<<'y'
+  echo "status: ${status}"
+  echo "output: ${output}"
+  [ "$status" -eq 0 ]
+  [ "${output}" == '' ]
+}
+
 @test "qa.checkbox : empty" {
   run qa.checkbox
   echo "status: ${status}"
@@ -78,6 +86,38 @@ setup() {
 selected: ')
 }
 
+@test "qa.checkbox : initial selections and indices" {
+  run qa.checkbox -n -i 0,1 1 2 <<<$'\n\n'
+  echo "status: ${status}"
+  echo "output: ${output}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"0 1"* ]]
+}
+
+@test "qa.checkbox : single selection" {
+  run qa.checkbox -o -n -i 1 1 2 <<<$'\n\n'
+  echo "status: ${status}"
+  echo "output: ${output}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"1"* ]]
+}
+
+@test "qa.radio : text result" {
+  run qa.radio -i 1 1 2 <<<$'\n\n'
+  echo "status: ${status}"
+  echo "output: ${output}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"2"* ]]
+}
+
+@test "qa.radio : index result" {
+  run qa.radio -n -i 1 1 2 <<<$'\n\n'
+  echo "status: ${status}"
+  echo "output: ${output}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"1"* ]]
+}
+
 @test "qa.password : empty" {
   run qa.password
   echo "status: ${status}"
@@ -92,4 +132,9 @@ selected: ')
   echo "output: ${output}"
   [ "$status" -eq 0 ]
   [ "${output}" == 'password_test: ' ]
+}
+
+@test "qa.password : sets variable" {
+  qa.password password_test <<<'secret'
+  [ "$password_test" == 'secret' ]
 }
