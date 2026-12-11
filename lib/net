@@ -1,0 +1,62 @@
+#!/bin/bash
+# =====================================
+#           ネットワーク調査関数定義
+# =====================================
+
+# ----------------
+#     関数定義
+# ----------------
+net.ports() {
+  # リスニング中のポートを表示します
+  # opt: t TCPポートを表示（デフォルト）
+  # opt: u UDPポートを表示
+  # opt: a TCPとUDPの両方を表示
+  # stdout リスニングポート一覧
+  # returnCd 0:正常 1:ssを実行できないまたは引数が不正
+  command -v ss >/dev/null 2>&1 || return 1
+
+  local protocol=tcp
+  local OPTIND
+  while getopts :tua OPT;do
+    case "$OPT" in
+      t) protocol=tcp ;;
+      u) protocol=udp ;;
+      a) protocol=all ;;
+      *) return 1 ;;
+    esac
+  done
+  shift $((OPTIND - 1))
+
+  case "$protocol" in
+    tcp) ss -ltnp 2>/dev/null || ss -ltn ;;
+    udp) ss -lunp 2>/dev/null || ss -lun ;;
+    all)
+      ss -ltnp 2>/dev/null || ss -ltn
+      ss -lunp 2>/dev/null || ss -lun
+      ;;
+  esac
+}
+
+net.connections() {
+  # 確立済みまたは全てのTCP接続を表示します
+  # opt: a 全てのTCPソケットを表示
+  # stdout TCP接続一覧
+  # returnCd 0:正常 1:ssを実行できないまたは引数が不正
+  command -v ss >/dev/null 2>&1 || return 1
+
+  local all=
+  local OPTIND
+  while getopts :a OPT;do
+    case "$OPT" in
+      a) all=y ;;
+      *) return 1 ;;
+    esac
+  done
+  shift $((OPTIND - 1))
+
+  if [[ -n "$all" ]];then
+    ss -tanp 2>/dev/null || ss -tan
+  else
+    ss -tnp state established 2>/dev/null || ss -tn state established
+  fi
+}
