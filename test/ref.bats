@@ -103,3 +103,37 @@ setup() {
   [[ "$output" == *"file.size"* ]]
   [[ "$output" == *"proc.search"* ]]
 }
+
+@test "ref.list should hide internal functions by default" {
+  run ref.list yml
+  echo "status: ${status}"
+  echo "output: ${output}"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"__yml"* ]]
+}
+
+@test "ref.list --all should include internal functions" {
+  run ref.list --all yml
+  echo "status: ${status}"
+  echo "output: ${output}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"__yml.stream"* ]]
+  [[ "$output" == *"__yml.parse"* ]]
+}
+
+@test "ref -l --all should include internal functions" {
+  run ref -l --all yml
+  echo "status: ${status}"
+  echo "output: ${output}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"__yml.stream"* ]]
+  [[ "$output" == *"__yml.parse"* ]]
+}
+
+@test "ref.list -a should include internal functions" {
+  run ref.list -a yml
+  echo "status: ${status}"
+  echo "output: ${output}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"__yml.stream"* ]]
+}

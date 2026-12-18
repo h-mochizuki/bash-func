@@ -10,10 +10,20 @@ base="$(cd $(dirname ${BASH_SOURCE:-$0}); pwd)"
 ref.list() {
   # 指定したカテゴリの関数一覧と概要を表示します
   # opt: l 全てのライブラリまたは指定カテゴリの関数一覧を表示
+  # opt: all `__` で始まる内部関数も表示
   # param1 カテゴリ名（省略時は全ライブラリ）
   # stdout 関数名、概要をタブ区切りで表示
   # returnCd 0:正常 1:カテゴリが存在しない
-  local category="${1:-}"
+  local include_all=
+  local category=
+  local arg
+  for arg in "$@";do
+    case "$arg" in
+      --all|-a) include_all=y ;;
+      -*) return 1 ;;
+      *) [[ -z "$category" ]] && category="$arg" ;;
+    esac
+  done
 
   if [[ -n "$category" && "$category" != -* && ! -f "$base/$category" ]];then
     return 1
@@ -37,6 +47,9 @@ ref.list() {
     while IFS= read -r line || [[ -n "$line" ]];do
       if [[ "$line" =~ ^([a-zA-Z_][a-zA-Z0-9_.]*)\(\)[[:space:]]*(\{|$|\()[[:space:]]*$ ]];then
         name="${BASH_REMATCH[1]}"
+        if [[ -z "$include_all" && "$name" == __* ]];then
+          continue
+        fi
         summary=
         while IFS= read -r line || [[ -n "$line" ]];do
           if [[ "$line" =~ ^[[:space:]]*\#[[:space:]]?(.*)$ ]];then
@@ -57,6 +70,7 @@ ref() {
   # 指定された関数が既に読み込まれている場合に、その定義を表示します
   # このディレクトリに定義された関数以外は type コマンドの結果を返します
   # opt: l 関数一覧を表示
+  # opt: all 関数一覧に `__` で始まる内部関数も含める
   # param1 関数名またはカテゴリ名（省略時は一覧）
   # stdout 関数定義
   # returnCd 0:正常 1:関数名が指定されていない
