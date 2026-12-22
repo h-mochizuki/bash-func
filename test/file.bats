@@ -454,3 +454,79 @@ rc:1" ]
   [ "${lines[0]}" == "${BATS_TEST_TMPDIR}/a  b" ]
   [ "${lines[1]}" == '|- c' ]
 }
+
+@test "file.eval / file.stream : ファイルを指定した場合は入力ストリームを読まない" {
+  local f="${BATS_TEST_TMPDIR}/a  b.txt"
+  local name=World
+  echo 'Hello ${name} $((1 + 2))' > "$f"
+  # 入力ストリームを消費していなければ、後続の cat で読める
+  __eval_then_cat() { file.eval "$1"; cat; }
+  run __eval_then_cat "$f" <<< 'stdin'
+  echo "output: ${output}"
+  [ "$status" -eq 0 ]
+  [ "${output}" == $'Hello World 3\nstdin' ]
+  __stream_then_cat() { file.stream "$1"; cat; }
+  run __stream_then_cat "$f" <<< 'stdin'
+  [ "${output}" == $'Hello ${name} $((1 + 2))\nstdin' ]
+}
+
+# 各関数に、種類の異なるパスを渡した結果を検証する
+# param1 関数名
+# param2+ 一致すると期待するパス（それ以外は不一致を期待）
+__assert_paths() {
+  local func="$1";shift
+  local expected=" $* "
+  local p want
+  for p in file empty dir emptydir link dirlink broken 'none'; do
+    [[ "$expected" == *" $p "* ]] && want=0 || want=1
+    run "$func" "$p"
+    echo "${func} ${p}: status=${status} want=${want}"
+    [ "$status" -eq "$want" ]
+  done
+  run "$func"
+  [ "$status" -eq 1 ]
+  run "$func" ''
+  [ "$status" -eq 1 ]
+}
+
+@test "file.is* / file.exists / *.isNotEmpty : パスの種類を判定する" {
+  cd "$BATS_TEST_TMPDIR"
+  mkdir dir emptydir
+  echo 1 > file
+  echo 1 > dir/.hidden
+  touch empty
+  ln -s file link
+  ln -s dir dirlink
+  ln -s none broken
+  __assert_paths file.isFile file empty link
+  __assert_paths file.isDirectory dir emptydir dirlink
+  __assert_paths file.isLink link dirlink broken
+  __assert_paths file.exists file empty dir emptydir link dirlink
+  __assert_paths dir.isNotEmpty dir dirlink
+  run file.isNotEmpty file
+  [ "$status" -eq 0 ]
+  run file.isNotEmpty empty
+  [ "$status" -eq 1 ]
+  run file.isNotEmpty none
+  [ "$status" -eq 1 ]
+}
+
+@test "file.readable / file.writable : 権限を判定する" {
+  [ "$(id -u)" -ne 0 ] || skip "root は権限を無視できるのでテストをスキップします"
+  cd "$BATS_TEST_TMPDIR"
+  touch r w
+  chmod 0400 r
+  chmod 0200 w
+  run file.readable r
+  [ "$status" -eq 0 ]
+  run file.readable w
+  [ "$status" -eq 1 ]
+  run file.writable w
+  [ "$status" -eq 0 ]
+  run file.writable r
+  [ "$status" -eq 1 ]
+  run file.readable none
+  [ "$status" -eq 1 ]
+  run file.writable
+  [ "$status" -eq 1 ]
+}

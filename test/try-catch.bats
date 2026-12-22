@@ -64,3 +64,12 @@ echo after'
   [ "$status" -eq 7 ]
   [[ "${output}" != *'reached'* ]]
 }
+
+@test "throwErrors / ignoreErrors : エラー時に終了するかを切り替える" {
+  __run_script 'throwErrors; false; echo after'
+  [ "$status" -eq 1 ]
+  [ "${output}" == '' ]
+  __run_script 'throwErrors; ignoreErrors; false; echo after'
+  [ "$status" -eq 0 ]
+  [ "${output}" == 'after' ]
+}

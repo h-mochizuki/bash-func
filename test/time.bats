@@ -269,3 +269,38 @@ __shift_clock() {
   [ "$status" -eq 0 ]
   [ "${output}" == '[elapsed 125 sec]' ]
 }
+
+@test "time.diffTimestamp : 小数点の片側を省略した値や負の値も扱う" {
+  local args expected
+  while read -r args expected; do
+    run time.diffTimestamp ${args/,/ } '%s.%N'
+    echo "args: ${args} status: ${status} output: ${output}"
+    [ "$status" -eq 0 ]
+    [ "${output}" == "${expected}" ]
+  done <<'EOS'
+0,.5 0.500000000
+5.,7 2.000000000
+-.5,.5 1.000000000
+-5.,0 5.000000000
+-5,3 8.000000000
+-9,-5 4.000000000
+-2.5,-1.25 1.250000000
+EOS
+}
+
+@test "time.elapsed : 書式が空なら既定の形式で表示する" {
+  ELAPSED_FORMAT=
+  run time.elapsed true
+  [ "$status" -eq 0 ]
+  [ "${output}" == '[elapsed 0s]' ]
+}
+
+@test "time.currentTime* : 単位に応じた桁数で現在時刻を返す" {
+  date() { command date -d @1700000000.123456789 "$@"; }
+  run time.currentTimeSec
+  [ "${output}" == '1700000000' ]
+  run time.currentTimeMillis
+  [ "${output}" == '1700000000123' ]
+  run time.currentTimeNanos
+  [ "${output}" == '1700000000123456789' ]
+}

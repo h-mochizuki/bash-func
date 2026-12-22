@@ -62,7 +62,7 @@ time.elapsed() {
   local underSec=${elapsedTime:${#elapsedTime}-9:9}
 
   # 実行時間表示
-  time.diffTimestamp "${sec}.${underSec}" 0 "${ELAPSED_FORMAT:-'[elapsed %ss]'}"
+  time.diffTimestamp "${sec}.${underSec}" 0 "${ELAPSED_FORMAT:-[elapsed %ss]}"
   return "${result}"
 }
 
@@ -77,11 +77,17 @@ time.diffTimestamp() {
   local toSec="$2"
   local number='^-?([0-9]+[.]?[0-9]*|[.][0-9]+)$'
   [[ "$fromSec" =~ $number && "$toSec" =~ $number ]] || return 1
+  # date が解釈できるよう、小数点の片側を省略した値を補う（.5 -> 0.5、5. -> 5）
+  fromSec="${fromSec%.}"; fromSec="${fromSec/#./0.}"; fromSec="${fromSec/#-./-0.}"
+  toSec="${toSec%.}"; toSec="${toSec/#./0.}"; toSec="${toSec/#-./-0.}"
   # 小さい方を開始とする（ナノ秒の桁落ちを避けるため、浮動小数点数に変換しない sort で比べる）
   { read -r fromSec; read -r toSec; } < <(printf '%s\n' "$fromSec" "$toSec" | LC_ALL=C sort -n)
   local format="${3:-%ss}"
   # %s が合計秒数になるよう、1970-01-01 00:00:00 (UTC) を基準にする
-  echo $(date -d "1970-01-01 ${toSec} sec - ${fromSec} sec" -u +"${format}")
+  # date は「- -5 sec」を正しく解釈できないため、負の値を引く場合は符号を反転して足す
+  local minus="- ${fromSec}"
+  [[ "${fromSec}" == -* ]] && minus="+ ${fromSec#-}"
+  echo $(date -d "1970-01-01 ${toSec} sec ${minus} sec" -u +"${format}")
 }
 alias time.diff='time.diffTimestamp'
 

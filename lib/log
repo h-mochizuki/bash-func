@@ -97,7 +97,8 @@ log.setTrace() {
     echo "trace : on"
     trap 'log.logger "TRACE" "--exec-> ${BASH_COMMAND[@]//\"/}"' DEBUG
   else
-    trap - DEBUG
+    # 関数内で解除しても、関数を抜けるときに bash が元の設定へ戻すため、何もしない設定で上書きする
+    trap ':' DEBUG
     echo "trace : off"
   fi
 }

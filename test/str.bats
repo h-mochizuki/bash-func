@@ -3,6 +3,9 @@
 #           文字列関数テスト
 # =====================================
 
+# BATS_TEST_TMPDIR が使えない旧版では実行しない
+bats_require_minimum_version 1.7.0
+
 setup() {
   load $BATS_TEST_DIRNAME/../lib/str
 }
@@ -798,4 +801,77 @@ abc' ]
   [ "${output}" == '1' ]
   run str.indexOf 'い' <<< 'あい'
   [ "${output}" == '1' ]
+}
+
+@test "str.evalfile : ファイルを指定した場合は入力ストリームを読まない" {
+  local f="${BATS_TEST_TMPDIR}/a  b.txt"
+  local name=World
+  echo 'Hello ${name} $((1 + 2))' > "$f"
+  __eval_then_cat() { str.evalfile "$1"; cat; }
+  run __eval_then_cat "$f" <<< 'stdin'
+  echo "output: ${output}"
+  [ "$status" -eq 0 ]
+  [ "${output}" == $'Hello World 3\nstdin' ]
+}
+
+@test "str.isInteger / str.isNumber : 数値を判定する" {
+  local v
+  for v in 0 10 -5; do
+    str.isInteger "$v"
+    str.isNumber "$v"
+  done
+  for v in 1.5 -0.5; do
+    run str.isInteger "$v"
+    [ "$status" -eq 1 ]
+    str.isNumber "$v"
+  done
+  for v in '' abc 1a . 1.2.3; do
+    echo "value: ${v}"
+    run str.isInteger "$v"
+    [ "$status" -eq 1 ]
+    run str.isNumber "$v"
+    [ "$status" -eq 1 ]
+  done
+  run str.isNumber
+  [ "$status" -eq 1 ]
+}
+
+@test "str.charset : 文字コードとファイル名を返す" {
+  cd "$BATS_TEST_TMPDIR"
+  printf 'abc\n' > ascii
+  printf 'あ\n' > 'utf 8'
+  printf '\x82\xa0\n' > sjis
+  run str.charset ascii 'utf 8' sjis
+  [ "$status" -eq 0 ]
+  [ "${output}" == $'US-ASCII\tascii\nUTF-8\tutf 8\nSHIFT-JIS\tsjis' ]
+}
+
+@test "str.bold / str.format.* / str.color.* : 装飾を付けて元に戻す" {
+  local func code
+  while read -r func code; do
+    run "$func" 'a  b' c
+    echo "func: ${func} output: ${output@Q}"
+    [ "$status" -eq 0 ]
+    [ "${output}" == $'\e['"${code}"$'ma  b c\e[0m' ]
+  done <<'EOS'
+str.bold 1
+str.format.italic 3
+str.format.underline 4
+str.format.strikethrough 9
+str.color.gray 90
+str.color.red 31
+str.color.green 32
+str.color.yellow 33
+str.color.blue 34
+str.color.purple 35
+EOS
+}
+
+@test "str の alias はすべて定義済みの関数を指す" {
+  run bash -c "unalias -a; source '${BATS_TEST_DIRNAME}/../lib/str'
+    for name in \"\${!BASH_ALIASES[@]}\"; do
+      [ \"\$(type -t \"\${BASH_ALIASES[\$name]}\")\" == function ] && echo ok || echo \"undefined: \$name\"
+    done | sort | uniq -c"
+  echo "output: ${output}"
+  [[ "${output}" =~ ^\ *10\ ok$ ]]
 }

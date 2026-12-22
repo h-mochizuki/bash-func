@@ -412,7 +412,7 @@ str.color.gray() {
   # 入力を灰字にします
   # param1+ 灰字にしたい文字列
   # stdout 灰字にした文字列
-  echo -e "\033[30m${@}\033[0m"
+  echo -e "\033[90m${@}\033[0m"
 }
 alias str.c.gray="str.color.gray"
 

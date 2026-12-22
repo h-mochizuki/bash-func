@@ -216,3 +216,26 @@ __assert_progress() {
   __assert_progress 60 1 $'10\n60'
   [[ "${output}" == *' 10/100:['*' 60/100:['* ]]
 }
+
+@test "assert.unlock : ロックを解除し、直前の終了コードを返す" {
+  __run_isolated 'cd "$BATS_TEST_TMPDIR"; assert.lock l.lock; (exit 7); assert.unlock l.lock; echo "rc:$?"; [ ! -e l.lock ] && echo unlocked; trap -p'
+  [ "$status" -eq 0 ]
+  [ "$output" == $'rc:7\nunlocked' ]
+}
+
+@test "assert.isWindows / assert.isWsl : 環境を判定する" {
+  uname() { echo 'MINGW64_NT-10.0'; }
+  run assert.isWindows
+  [ "$status" -eq 0 ]
+  uname() { echo 'Linux'; }
+  run assert.isWindows
+  [ "$status" -eq 1 ]
+  # /proc/version の代わりに指定した内容を検索させる
+  grep() { command grep "$1" <<< "$VERSION_TEXT"; }
+  VERSION_TEXT='Linux version 6.6.0-microsoft-standard-WSL2'
+  run assert.isWsl
+  [ "$status" -eq 0 ]
+  VERSION_TEXT='Linux version 6.6.0-generic'
+  run assert.isWsl
+  [ "$status" -eq 1 ]
+}

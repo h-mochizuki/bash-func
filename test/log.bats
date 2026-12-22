@@ -156,3 +156,81 @@ EOS
   [ "$(cat "${BATS_TEST_TMPDIR}/syslog")" == '-i -p info a/b c
 -i -p err failed' ]
 }
+
+@test "log.settings : 現在の設定値を表示する" {
+  LOG_DIR='/tmp/a  b'
+  SYSTEM_LOGGING=TRUE
+  run log.settings
+  echo "output: ${output}"
+  [ "$status" -eq 0 ]
+  [ "${#lines[@]}" -eq 8 ]
+  [ "${lines[0]}" == 'LOG_DIR=/tmp/a  b' ]
+  [ "${lines[3]}" == 'LOG_FORMAT=[%level]%msg' ]
+  [ "${lines[7]}" == 'SYSTEM_LOGGING=TRUE' ]
+}
+
+@test "log.syslogger : ログレベルをシステムログの優先度に変換する" {
+  logger() { echo "$*"; }
+  local level expected
+  while read -r level expected; do
+    run log.syslogger "$level" 'a  b'
+    echo "level: ${level} output: ${output}"
+    [ "${output}" == "-i -p ${expected} a  b" ]
+  done <<'EOS'
+INFO info
+WARN warn
+ERROR err
+FATAL crit
+TRACE debug
+EOS
+}
+
+@test "log.setAbort : シグナルを受けたら標準エラー出力に通知して終了する" {
+  local sig
+  for sig in HUP INT QUIT TERM; do
+    run bash -c "source '${BATS_TEST_DIRNAME}/../lib/log'; log.setAbort >/dev/null; kill -${sig} \$\$; echo reached" 2>/dev/null
+    echo "signal: ${sig} status: ${status} output: ${output}"
+    [ "$status" -eq 1 ]
+    [[ "${output}" == *'ABORTED'* ]]
+    [[ "${output}" != *'reached'* ]]
+  done
+  # 標準出力には通知しない
+  [ "$(log.abort 2>/dev/null)" == '' ]
+}
+
+@test "log.setAbort off : 通知を解除する" {
+  run bash -c "source '${BATS_TEST_DIRNAME}/../lib/log'; log.setAbort ON; log.setAbort off; trap -p"
+  [ "$status" -eq 0 ]
+  [ "${output}" == $'abort notice : on\nabort notice : off' ]
+}
+
+@test "log.setTrace : 実行するコマンドを出力する" {
+  run bash -c "source '${BATS_TEST_DIRNAME}/../lib/log'; LOG_FORMAT='[%level]%msg%eol'
+log.setTrace on
+echo one
+true two"
+  echo "output: ${output}"
+  [ "$status" -eq 0 ]
+  [ "${output}" == 'trace : on
+[TRACE]--exec-> echo one
+one
+[TRACE]--exec-> true two' ]
+}
+
+@test "log.setTrace off : トレースを止め、再び有効にもできる" {
+  run bash -c "source '${BATS_TEST_DIRNAME}/../lib/log'; LOG_FORMAT='[%level]%msg%eol'
+log.setTrace on
+log.setTrace off
+echo one
+log.setTrace on
+echo two"
+  echo "output: ${output}"
+  [ "$status" -eq 0 ]
+  [ "${output}" == 'trace : on
+[TRACE]--exec-> log.setTrace off
+trace : off
+one
+trace : on
+[TRACE]--exec-> echo two
+two' ]
+}
