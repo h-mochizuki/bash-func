@@ -181,7 +181,7 @@ arr.drop() {
   local args=( "$@" )
   local limit=${#args[@]}
   if [[ "$size" -lt "$limit" ]];then
-    echo "${args[@]:$size:$limit-1}"
+    echo "${args[@]:$size}"
   fi
 }
 
@@ -192,7 +192,7 @@ arr.uniq() {
   local elements=( "$@" )
   local e
   for e in "${elements[@]}";do
-    echo $e
+    printf '%s\n' "$e"
   done | awk '!a[$0]++{print}'
 }
 

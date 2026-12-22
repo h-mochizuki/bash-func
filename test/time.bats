@@ -158,3 +158,27 @@ setup() {
   [ "$status" -eq 0 ]
   [ "${output}" == 'hoge' ]
 }
+
+@test "time.diffTimestamp : 同じ桁数でも開始と終了の順によらず差分を返す" {
+  run time.diffTimestamp 9 5
+  [ "$status" -eq 0 ]
+  [ "${output}" == '4s' ]
+  run time.diffTimestamp 5 9
+  [ "${output}" == '4s' ]
+  # 桁数と大小が一致しない場合
+  run time.diffTimestamp 10 9.123 '%-S.%N'
+  [ "${output}" == '0.877000000' ]
+  # 浮動小数点数の精度を超える差
+  run time.diffTimestamp 1700000000.000000002 1700000000.000000001 '%-S.%N'
+  [ "${output}" == '0.000000001' ]
+}
+
+@test "time.diffTimestamp : 数値以外なら 1 を返し何も出力しない" {
+  local args
+  for args in 'abc 5' '5 abc' '1.2.3 5' '5' ''; do
+    run time.diffTimestamp $args
+    echo "args: ${args} status: ${status} output: ${output}"
+    [ "$status" -eq 1 ]
+    [ "${output}" == '' ]
+  done
+}

@@ -139,7 +139,7 @@ log.logger() {
   if [ "$#" -eq 0 ];then
     message=''
   else
-    message=$(echo "$1" | sed -e 's|/|\\/|g');shift
+    message="$1";shift
   fi
   local params=( "$@" )
 
@@ -159,20 +159,21 @@ log.logger() {
   local msg="$message"
   local p
   for p in "${params[@]}"; do
-    p=$(echo "$p" | sed -e 's|/|\\/|g')
-    msg=$(echo "$msg" | sed -e "s/{}/$p/")
+    [[ "$msg" == *'{}'* ]] && msg="${msg%%'{}'*}${p}${msg#*'{}'}"
   done
 
   # ログ出力
   if [ $(echo ${OUTPUT_LOGGING:-"TRUE"} | awk '{print toupper($0)}') == 'TRUE' ];then
     local spaces='     '
+    # sed の置換文字列として特別な意味を持つ / & 改行をエスケープする
+    local escaped=$(printf '%s' "$msg" | sed -e 's/\\\{0,1\}\([&/]\)/\\\1/g' -e '$!s/$/\\/')
     echo -ne "$logformat" | \
       sed -e "s/%datetime/$datetime/g" \
           -e "s/%level/$level${spaces:${#level}}/g" \
           -e "s/%file/$file/g" \
           -e "s/%func/$func/g" \
           -e "s/%line/$line/g" \
-          -e "s/%msg/$msg/g" \
+          -e "s/%msg/${escaped}/g" \
           -e "s/%eol/${linesepalator}/g"
   fi
   if [ $(echo ${SYSTEM_LOGGING:-"FALSE"} | awk '{print toupper($0)}') == 'TRUE' ];then

@@ -396,3 +396,54 @@ b="pipe"' ]
   [ "$status" -eq 0 ]
   [ "${output}" == $'name=Sato\nname=Suzuki' ]
 }
+
+@test "yml.toEnv : 値の長さや空白によらず行末コメントを除く" {
+  run yml.toEnv <<'EOS'
+a: x # memo
+b: xy # memo
+c: abc # memo
+d: ab cd e  # memo # memo
+e: a#b # memo
+f: http://example.com/#top
+g: "a # b"
+EOS
+  echo "output: ${output}"
+  [ "$status" -eq 0 ]
+  [ "${output}" == 'a="x"
+b="xy"
+c="abc"
+d="ab cd e"
+e="a#b"
+f="http://example.com/#top"
+g="a # b"' ]
+}
+
+@test "yml.toEnv : 配列の行末コメントを除く" {
+  run yml.toEnv <<'EOS'
+list:
+  - abc # memo
+  - ab cd # memo
+  - "a # b" # memo
+  - "a # b"
+  - a#b
+Member: # memo
+  - name: Sato # memo
+    age: 20 # memo
+  - name: "Su # zuki" # memo
+    age: 25
+  - detail: # memo
+      age: 30
+EOS
+  echo "output: ${output}"
+  [ "$status" -eq 0 ]
+  [ "${output}" == 'list[0]="abc"
+list[1]="ab cd"
+list[2]="a # b"
+list[3]="a # b"
+list[4]="a#b"
+Member[0]_name="Sato"
+Member[0]_age="20"
+Member[1]_name="Su # zuki"
+Member[1]_age="25"
+Member[2]_detail_age="30"' ]
+}

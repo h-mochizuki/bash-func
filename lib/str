@@ -11,6 +11,7 @@ source "${base}/num"
 str.indexOf() {
   # 検索対象文字列が入力文字列（もしくはストリーミング）の何文字目にあたるかを返します
   # 入力文字列（param2）が指定された場合は、入力ストリームより優先します
+  # 複数行の場合は、改行も1文字と数えた入力全体での位置を返します
   # input-stream 入力ストリーム
   # param1 検索対象文字列
   # param2 入力文字列
@@ -21,7 +22,7 @@ str.indexOf() {
   if [[ "$#" -ge 2 ]];then
     idx=$(awk -v t="${target}" -v l="${2}" 'BEGIN{ print index(l, t)-1 }')
   else
-    idx=$(str.stream | awk -v t="${target}" '{ print index($0, t)-1 }')
+    idx=$(str.stream | awk -v t="${target}" '{ s = (NR > 1 ? s "\n" : "") $0 } END{ print index(s, t)-1 }')
   fi
   echo "$idx"
   [[ ! "$idx" == "-1" ]]
@@ -39,7 +40,7 @@ str.contains() {
   if [[ "$#" -ge 2 ]];then
     index=$(awk -v t="${target}" -v l="${2}" 'BEGIN{ print index(l, t) }')
   else
-    index=$(str.stream | awk -v t="${target}" '{ print index($0, t) }')
+    index=$(str.stream | awk -v t="${target}" '{ s = (NR > 1 ? s "\n" : "") $0 } END{ print index(s, t) }')
   fi
   [[ ! "$index" == "0" ]]
 }
@@ -220,10 +221,12 @@ str.isNumber() {
 
 str.times() {
   # 文字列を指定回数繰り返します
-  # param1 文字列
+  # param1 文字列（\n は改行として展開）
   # param2 指定回数（デフォルト: 1回）
   # stdout 指定回数繰り返された文字列
-  printf "%*s" ${2:-1} | sed -e "s/ /${1:-}/g"
+  # sed の置換文字列として特別な意味を持つ / & 改行をエスケープする（末尾の改行を残すため x を付けて除く）
+  local s=$(printf '%sx' "${1:-}" | sed -e 's/\\\{0,1\}\([&/]\)/\\\1/g' -e '$!s/$/\\/')
+  printf "%*s" ${2:-1} | sed -e "s/ /${s%x}/g"
 }
 
 str.evalstr() {
@@ -290,7 +293,7 @@ str.take() {
 
 str.fill() {
   # 指定文字数まで指定文字で満たします
-  # 対象文字列の後に、入力ストリームを処理します
+  # 対象文字列の後に、入力ストリームを1行ずつ処理します
   # opt: n 入力ストリームを読まない
   # input-stream 入力ストリーム
   # param1 指定文字数（負数で右寄せ）
@@ -307,15 +310,24 @@ str.fill() {
   local max="${1#-}"; shift
   local pad="${1:- }"; shift
   local full=$( str.times "${pad}" $(( ${max} / ${#pad} + 1 )) )
-  [[ "${justified}" == "left" ]] && {
-    str.stream "${no[@]}" "$@" | echo "$(cat)${full}" | str.take ${max}
-  } || {
-    str.stream "${no[@]}" "$@" | echo "${full}$(cat)" | str.take -${max}
-  }
+  local text=$(str.stream "${no[@]}" "$@")
+  local line
+  while IFS= read -r line;do
+    if [[ "${justified}" == "left" ]];then
+      printf '%s\n' "${line}${full}"
+    else
+      printf '%s\n' "${full}${line}"
+    fi
+  done <<<"${text}" | if [[ "${justified}" == "left" ]];then
+    str.take ${max}
+  else
+    str.take -${max}
+  fi
 }
 
 str.base64() {
   # 文字列をbase64エンコード/デコードします
+  # エンコード結果は / + を _ - に置き換え、末尾の = を除いた形式です（デコードは標準形式にも対応）
   # input-stream 入力ストリーム
   # opt: d デコード
   # param1+ 対象文字列
@@ -339,7 +351,11 @@ str.base64() {
   } | if [[ "x${decode}" == "x" ]];then
     base64 | tr '/+' '_-' | tr -d '='
   else
-    base64 -d 2>/dev/null
+    # エンコード時に置き換えた文字と、除いた末尾の = を元に戻す
+    tr '_-' '/+' | awk '
+      { printf "%s", $0; n += length($0) }
+      END { for (; n % 4; n++) printf "=" }
+    ' | base64 -d 2>/dev/null
   fi
 }
 

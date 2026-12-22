@@ -72,34 +72,42 @@ dir.isNotEmpty() {
 
 file.absolutePath() {
   # 指定されたファイルの絶対パスを返します
+  # 存在しないパスは無視し、残りの結果を返します
   # param1+ ファイルパス
   # stdout 絶対パス
+  # returnCd 0:正常 1:存在しないパスがある
   local p
   local arr
+  local re=0
   arr=()
   for p in "$@";do
-    p=$(readlink -e "${p}")
-    p="$(cd $(dirname ${p});pwd)/$(basename ${p})"
+    p=$(readlink -e -- "${p}") || { re=1; continue; }
     arr+=( "${p}" )
   done
-  echo "${arr[@]}"
+  [[ "${#arr[@]}" -gt 0 ]] && echo "${arr[@]}"
+  return "${re}"
 }
 
 file.size() {
   # 指定されたファイルのバイトサイズを返します
-  # param1 ファイルパス
-  # stdout ファイルサイズ
-  # returnCd 0:正常 1:ファイルが存在しない
+  # 存在しないファイルは無視し、残りの結果を返します
+  # param1+ ファイルパス
+  # stdout ファイルサイズ、絶対パスをタブ区切りで表示
+  # returnCd 0:正常 1:存在しないファイルがある
   local p
+  local re=0
   for p in "$@";do
     if [[ ! -z "${1+p}" ]];then
       if [[ -d "$p" ]];then
-        echo -e "$(du -b --max-depth=0 $(cd ${p};pwd))/"
+        printf '%s/\n' "$(du -b --max-depth=0 "$(cd "${p}";pwd)")"
       elif [[ -e "$p" ]];then
-        echo -e "$(stat -c %s ${p})\t$(cd $(dirname ${p});pwd)/$(basename ${p})"
+        printf '%s\t%s\n' "$(stat -c %s "${p}")" "$(cd "$(dirname "${p}")";pwd)/$(basename "${p}")"
+      else
+        re=1
       fi
     fi
   done
+  return "${re}"
 }
 
 file.stream() {
@@ -235,7 +243,7 @@ file.duplicates() {
     hash="${hash%% *}"
 
     if [[ -n "${hashes[$hash]+x}" ]];then
-      if [[ "${hash_groups[$hash]}" != "printed" ]];then
+      if [[ -z "${hash_groups[$hash]}" ]];then
         duplicate_hashes+=( "$hash" )
         hash_groups[$hash]="marked"
       fi

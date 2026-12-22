@@ -83,13 +83,15 @@ ref() {
     ref.list "$@"
     return
   fi
-  if [[ $(cat "${BASH_SOURCE:-$0}" | grep -e "^${1}.*(" | wc -l) -ne 0 ]];then
-    cat "${BASH_SOURCE:-$0}" | sed -n -e "/^${1}.*{/,/^}/p"
+  # 前方一致する別の関数を含めないよう、関数名の全体を照合する
+  local def="^$(printf '%s' "$1" | sed -e 's|[][\.*^$/]|\\&|g')()"
+  if grep -q -e "${def}" "${BASH_SOURCE:-$0}";then
+    cat "${BASH_SOURCE:-$0}" | sed -n -e "/${def}/,/^}/p"
   elif [[ -f "$base/${1}" ]];then
     cat "$base/${1}"
   else
-    if [[ "$(type -t $1)" == "function" ]] && [[ -f "$base/${1%.*}" ]];then
-      cat "$base/${1%.*}" | sed -n -e "/^${1}.*[\({]/,/^[)}]/p"
+    if [[ "$(type -t $1)" == "function" ]] && [[ -f "$base/${1%.*}" ]] && grep -q -e "${def}" "$base/${1%.*}";then
+      cat "$base/${1%.*}" | sed -n -e "/${def}/,/^[)}]/p"
     else
       type "$1"
     fi

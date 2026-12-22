@@ -688,3 +688,86 @@ abc' ]
   [ "$status" -eq 0 ]
   [ "${output}" == 'abc00' ]
 }
+
+@test "str.contains : 複数行の入力でも含まれなければ 1 を返す" {
+  run str.contains 'zzz' < <(printf 'a\nb\n')
+  [ "$status" -eq 1 ]
+}
+
+@test "str.contains : 複数行のどこかに含まれれば 0 を返す" {
+  local input
+  for input in 'hit\nb\nc\n' 'a\nhit\nc\n' 'a\nb\nhit\n'; do
+    run str.contains 'hit' < <(printf "$input")
+    echo "input: ${input}"
+    [ "$status" -eq 0 ]
+  done
+  run str.contains 'hit' 'a hit b'
+  [ "$status" -eq 0 ]
+}
+
+@test "str.indexOf : 複数行の入力では入力全体での位置を1つだけ返す" {
+  run str.indexOf 'zzz' < <(printf 'a\nb\n')
+  [ "$status" -eq 1 ]
+  [ "${output}" == '-1' ]
+  # 改行も1文字と数え、param2 で渡した場合と同じ結果になる
+  run str.indexOf 'b' < <(printf 'a\nb\nb\n')
+  [ "$status" -eq 0 ]
+  [ "${output}" == '2' ]
+  run str.indexOf 'b' $'a\nb\nb'
+  [ "$status" -eq 0 ]
+  [ "${output}" == '2' ]
+}
+
+@test "str.times : sed の特殊文字をそのまま繰り返す" {
+  run str.times '/' 3
+  [ "$status" -eq 0 ]
+  [ "${output}" == '///' ]
+  run str.times '&' 3
+  [ "$status" -eq 0 ]
+  [ "${output}" == '&&&' ]
+  run str.times 'a b' 2
+  [ "${output}" == 'a ba b' ]
+}
+
+@test "str.times : 改行を含む文字列を繰り返す" {
+  # \n は改行として展開する（str.rect が利用）
+  run str.times 'a\n' 2
+  [ "$status" -eq 0 ]
+  [ "${output}" == $'a\na' ]
+  run str.times $'a\nb' 2
+  [ "$status" -eq 0 ]
+  [ "${output}" == $'a\nba\nb' ]
+}
+
+@test "str.fill : 複数行の入力は1行ずつ満たす" {
+  run str.fill 5 0 a <<< b
+  [ "$status" -eq 0 ]
+  [ "${output}" == $'a0000\nb0000' ]
+  run str.fill -5 0 a <<< b
+  [ "$status" -eq 0 ]
+  [ "${output}" == $'0000a\n0000b' ]
+  run str.fill 3 '/' a
+  [ "${output}" == 'a//' ]
+}
+
+@test "str.base64 : エンコードした値をデコードすると元に戻る" {
+  local v encoded
+  for v in '???' '>>>' 'a' 'ab' 'abc' "$(printf '%0200d' 0)?>"; do
+    encoded=$(str.base64 "$v")
+    run str.base64 -d "$encoded"
+    echo "value: ${v} encoded: ${encoded} output: ${output}"
+    [ "$status" -eq 0 ]
+    [ "${output}" == "$v" ]
+  done
+  # エンコード結果の形式は変えない
+  [ "$(str.base64 '???')" == 'Pz8_' ]
+  [ "$(str.base64 'a')" == 'YQ' ]
+}
+
+@test "str.base64 -d : 標準形式もデコードし、不正な値はエラーにする" {
+  run str.base64 -d <<< 'Pz8/YQ=='
+  [ "$status" -eq 0 ]
+  [ "${output}" == '???a' ]
+  run str.base64 -d 'YWJjZ'
+  [ "$status" -ne 0 ]
+}

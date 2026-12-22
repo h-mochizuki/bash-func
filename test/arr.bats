@@ -653,3 +653,16 @@ sed"
   [ "$status" -eq 0 ]
   [ "${output}" == "-x" ]
 }
+
+@test "arr.drop : 0 個の除外では全要素を返す" {
+  run arr.drop 0 "ONE" "TWO" "THREE"
+  [ "$status" -eq 0 ]
+  [ "${output}" == "ONE TWO THREE" ]
+}
+
+@test "arr.uniq : 展開や空白の縮小をせず要素をそのまま扱う" {
+  cd "$BATS_TEST_DIRNAME"
+  run arr.uniq '*' 'a  b' 'a b' '-n' '*'
+  [ "$status" -eq 0 ]
+  [ "${output}" == $'*\na  b\na b\n-n' ]
+}

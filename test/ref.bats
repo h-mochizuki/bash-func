@@ -137,3 +137,26 @@ setup() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"__yml.stream"* ]]
 }
+@test "ref は名前が前方一致する別の関数を表示しない" {
+  run ref ref
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" == 'ref() {' ]
+  [[ "${output}" != *'ref.list() {'* ]]
+  run ref ref.list
+  [ "${lines[0]}" == 'ref.list() {' ]
+  [[ "${output}" != *$'\nref() {'* ]]
+  # 別ファイルの関数にも前方一致しない
+  load "$BATS_TEST_DIRNAME/../lib/arr"
+  arr.jo() { :; }
+  run ref arr.jo
+  [[ "${output}" != *'arr.join() {'* ]]
+}
+
+@test "ref は ( ) で定義された関数も最後まで表示する" {
+  load "$BATS_TEST_DIRNAME/../lib/str"
+  run ref str.hr
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" == 'str.hr() (' ]
+  [ "${lines[-1]}" == ')' ]
+  [[ "${output}" != *'str.bold'* ]]
+}

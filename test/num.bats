@@ -637,3 +637,10 @@ setup() {
   [ "$status" -eq 0 ]
   [ "${output}" == '0' ]
 }
+
+@test "num.average : 先頭の不正な値は件数に含めない" {
+  run num.average a 1 2
+  echo "output: ${output}"
+  [ "$status" -eq 0 ]
+  [ "${output}" == '1.5' ]
+}

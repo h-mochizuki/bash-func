@@ -68,3 +68,25 @@ Can you hear me?' ]
   [ "${output}" == '[ERROR]This is log.error TEST
 Can you hear me?' ]
 }
+
+@test "log.info output : 特殊文字をそのまま出力する" {
+  run log.info 'a & b / c'
+  [ "$status" -eq 0 ]
+  [ "${output}" == '[INFO ]a & b / c' ]
+  run log.info '{} and {}' 'a & b' '/tmp/x'
+  [ "$status" -eq 0 ]
+  [ "${output}" == '[INFO ]a & b and /tmp/x' ]
+}
+
+@test "log.info output : 改行を含む置換パラメータ" {
+  run log.info 'a {} d' $'b\nc'
+  [ "$status" -eq 0 ]
+  [ "${output}" == $'[INFO ]a b\nc d' ]
+  run log.info 'a {} d' 'b\nc'
+  [ "$status" -eq 0 ]
+  [ "${output}" == $'[INFO ]a b\nc d' ]
+}
+
+@test "log.info output : 末尾の改行は除く" {
+  [ "$(log.info $'a\n'; echo -n END)" == '[INFO ]aEND' ]
+}

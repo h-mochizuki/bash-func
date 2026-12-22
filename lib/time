@@ -55,23 +55,11 @@ time.diffTimestamp() {
   # stdout 差分
   # returnCd 0:正常終了 1:タイムスタンプが数値以外
   local fromSec="$1"
-  expr "${fromSec/./}" + 1 >/dev/null 2>&1
-  if [[ ${#fromSec} -eq 0 ]] || [[ $? -ge 2 ]];then
-    return 1
-  fi
   local toSec="$2"
-  expr "${toSec/./}" + 1 >/dev/null 2>&1
-  if [[ $? -ge 2 ]];then
-    return 1
-  elif [[ ${#fromSec} -eq 0 ]]; then
-    toSec="$fromSec"
-    fromSec=0
-  fi
-  if [[ ${#fromSec} -gt ${#toSec} ]];then
-    local tmpSec="$fromSec"
-    fromSec="$toSec"
-    toSec="$tmpSec"
-  fi
+  local number='^-?([0-9]+[.]?[0-9]*|[.][0-9]+)$'
+  [[ "$fromSec" =~ $number && "$toSec" =~ $number ]] || return 1
+  # 小さい方を開始とする（ナノ秒の桁落ちを避けるため、浮動小数点数に変換しない sort で比べる）
+  { read -r fromSec; read -r toSec; } < <(printf '%s\n' "$fromSec" "$toSec" | LC_ALL=C sort -n)
   local format="${3:-%-Ss}"
   echo $(date -d "0 ${toSec} sec - ${fromSec} sec" -u +"${format}")
 }

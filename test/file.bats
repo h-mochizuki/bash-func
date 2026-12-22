@@ -325,3 +325,66 @@ pipe' ]
   [ "$status" -eq 0 ]
   [ "${output}" == 'file' ]
 }
+
+@test "file.duplicates : 3件以上の重複でも各ファイルを1回だけ返す" {
+  local n
+  for n in a1 a2 a3 a4; do echo a > "${BATS_TEST_TMPDIR}/$n"; done
+  for n in b1 b2; do echo b > "${BATS_TEST_TMPDIR}/$n"; done
+  cd "$BATS_TEST_TMPDIR"
+  run file.duplicates a1 b1 a2 a3 b2 a4
+  echo "output: ${output}"
+  [ "$status" -eq 0 ]
+  [ "${output}" == $'a1\na2\na3\na4\nb1\nb2' ]
+}
+
+@test "file.size : サイズと絶対パスを返す" {
+  local dir="${BATS_TEST_TMPDIR}/a  b"
+  mkdir "$dir"
+  printf '12345' > "${dir}/c  d.txt"
+  run file.size "${dir}/c  d.txt"
+  echo "output: ${output}"
+  [ "$status" -eq 0 ]
+  [ "${output}" == $'5\t'"${dir}/c  d.txt" ]
+  run file.size "$dir"
+  echo "output: ${output}"
+  [ "$status" -eq 0 ]
+  [[ "${output}" =~ ^[0-9]+$'\t'"${dir}/"$ ]]
+}
+
+@test "file.size : 存在しないファイルがあれば 1 を返す" {
+  local f="${BATS_TEST_TMPDIR}/a.txt"
+  printf '12345' > "$f"
+  run file.size "${BATS_TEST_TMPDIR}/not-found"
+  [ "$status" -eq 1 ]
+  [ "${output}" == '' ]
+  # 存在するファイルの結果は返す
+  run file.size "${BATS_TEST_TMPDIR}/not-found" "$f"
+  [ "$status" -eq 1 ]
+  [ "${output}" == $'5\t'"$f" ]
+}
+
+@test "file.absolutePath : 絶対パスを返す" {
+  mkdir "${BATS_TEST_TMPDIR}/a  b"
+  touch "${BATS_TEST_TMPDIR}/a  b/c.txt"
+  ln -s 'a  b/c.txt' "${BATS_TEST_TMPDIR}/link"
+  cd "$BATS_TEST_TMPDIR"
+  local real="$(pwd -P)"
+  run file.absolutePath 'a  b/c.txt'
+  echo "output: ${output}"
+  [ "$status" -eq 0 ]
+  [ "${output}" == "${real}/a  b/c.txt" ]
+  run file.absolutePath link
+  [ "${output}" == "${real}/a  b/c.txt" ]
+}
+
+@test "file.absolutePath : 存在しないパスがあれば 1 を返す" {
+  local real="$(cd "$BATS_TEST_TMPDIR"; pwd -P)"
+  touch "${real}/a.txt"
+  run file.absolutePath "${real}/not-found"
+  echo "output: ${output}"
+  [ "$status" -eq 1 ]
+  [ "${output}" == '' ]
+  run file.absolutePath "${real}/not-found" "${real}/a.txt"
+  [ "$status" -eq 1 ]
+  [ "${output}" == "${real}/a.txt" ]
+}
