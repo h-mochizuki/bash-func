@@ -3,6 +3,9 @@
 #        YAMLファイル変換関数テスト
 # =====================================
 
+# BATS_TEST_TMPDIR が使えない旧版では実行しない
+bats_require_minimum_version 1.7.0
+
 setup() {
   load $BATS_TEST_DIRNAME/../lib/yml
 }
@@ -374,4 +377,22 @@ EOS
   [ "$status" -eq 0 ]
   [ "${output}" == 'a="file"
 b="pipe"' ]
+}
+
+@test "yml.grep -f : 値がなければエラー" {
+  run timeout 10 bash -c "source '${BATS_TEST_DIRNAME}/../lib/yml'; yml.grep -f"
+  echo "status: ${status}"
+  echo "output: ${output}"
+  [ "$status" -eq 1 ]
+  [[ "${output}" == *'-f'* ]]
+}
+
+@test "yml.grep -f : 複数指定で連結して検索する" {
+  printf 'name: Sato\n' > "${BATS_TEST_TMPDIR}/a.yml"
+  printf 'name: Suzuki\n' > "${BATS_TEST_TMPDIR}/b.yml"
+  run yml.grep -f "${BATS_TEST_TMPDIR}/a.yml" -f "${BATS_TEST_TMPDIR}/b.yml" 'name'
+  echo "status: ${status}"
+  echo "output: ${output}"
+  [ "$status" -eq 0 ]
+  [ "${output}" == $'name=Sato\nname=Suzuki' ]
 }

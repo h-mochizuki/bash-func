@@ -114,7 +114,9 @@ assert.retry() {
   else
     count=$((count + 1))
     while sleep "${waittime}";do
-      "$cmd" "${args[@]}" || if [ ${count} -lt ${max} ];then
+      if "$cmd" "${args[@]}";then
+        return 0
+      elif [ ${count} -lt ${max} ];then
         count=$((count + 1))
       else
         log.logger 'ERROR' "!!FAILED:RETRY ${max}!! -exec-> $cmd ${args[@]//\"/}"
@@ -141,10 +143,8 @@ __assert.__lock() {
   fi
 
   while true;do
-    ( : > "${lockfile}" ) 2>/dev/null
-    local re=$?
-    ( [[ -f "${lockfile}" ]] && chmod 0000 "${lockfile}" ) 2>/dev/null
-    if [[ "${re}" -eq 0 ]];then
+    # noclobber により「存在しない場合だけ作成」を不可分に行う（権限に依存しないため root でも有効）
+    if ( set -o noclobber; : > "${lockfile}" ) 2>/dev/null;then
       return 0
     fi
     currentTime=$(date +'%s')
@@ -169,9 +169,11 @@ assert.lock() {
   # 既にファイルがある場合は、指定時間だけ待機します
   # opt: w タイムアウト秒数（デフォルト: 10秒）
   # param1 ロックファイル（デフォルト: 呼び出し元Bashソースファイル）
-  # returnCd 0:正常 1:タイムアウト秒数指定エラー 124:タイムアウトエラー
+  # returnCd 0:正常
+  # exitCd 1:タイムアウト秒数指定エラー 124:タイムアウトエラー 128+n:シグナル n を受信
   # ----
   # サブシェルから抜けることで自動ロック解除を行います。
+  # HUP INT QUIT TERM を受けた場合は、ロックを解除して処理を終了します。
   # ロックファイルは用途に応じて指定します。
   # usage)
   # (
@@ -193,7 +195,12 @@ assert.lock() {
   lockfile="${1:-$(basename ${BASH_SOURCE[1]:-main}).lock}"
 
   __assert.__lock "${timeout:-10}" "${lockfile}" || exit
-  trap "assert.unlock '${lockfile}'" EXIT HUP INT QUIT TERM
+  trap "assert.unlock '${lockfile}'" EXIT
+  # 解除後に処理が続かないよう、シグナル受信時は終了する（EXIT の trap で解除される）
+  trap 'exit 129' HUP
+  trap 'exit 130' INT
+  trap 'exit 131' QUIT
+  trap 'exit 143' TERM
 }
 
 assert.progress() {

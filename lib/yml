@@ -203,6 +203,7 @@ yml.grep() {
   # input-stream 入力ストリーム
   # param1+ 検索条件（grep に渡す引数）
   # stdout propertiesファイル形式に変換したYAML内容の検索結果
+  # returnCd 0:一致あり 1:一致なし、または -f の値なし
   # ----
   # grep のオプションと区別するため、-f は getopts を使わず先頭のみ解釈します
   # usage)
@@ -210,7 +211,11 @@ yml.grep() {
   # cat config.yml | yml.grep -i 'name'
   local file=()
   while [[ "${1-}" == "-f" ]];do
-    file+=("${2-}")
+    if [[ "$#" -lt 2 ]];then
+      echo "-f には入力ファイルを指定してください" >&2
+      return 1
+    fi
+    file+=("${2}")
     shift 2
   done
   [[ "$#" -eq 0 ]] && return 0

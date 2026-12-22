@@ -186,6 +186,7 @@ qa.password() {
   echo -n "$variable: "
   while IFS= read -r -n 1 -s key && [[ -n "$key" ]]; do
     if [[ "$key" == $'\x7f' ]];then # backspace
+      [[ -z "$invisible" ]] && continue
       tput cub 1 # 左にずれる
       tput el # 文字削除
       invisible="${invisible:0:${#invisible}-1}"
@@ -194,6 +195,6 @@ qa.password() {
       invisible+="$key"
     fi
   done
-  read -r -s $variable <<<"$invisible"
+  IFS= read -r -s $variable <<<"$invisible"
   echo;
 }

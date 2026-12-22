@@ -138,3 +138,32 @@ selected: ')
   qa.password password_test <<<'secret'
   [ "$password_test" == 'secret' ]
 }
+
+@test "qa.password : 入力をマスクして表示する" {
+  run qa.password password_test <<<'secret'
+  echo "status: ${status}"
+  echo "output: ${output}"
+  [ "$status" -eq 0 ]
+  [ "${output}" == 'password_test: ******' ]
+}
+
+@test "qa.password : 前後の空白とバックスラッシュを保持する" {
+  qa.password password_test <<<' se\cret '
+  [ "$password_test" == ' se\cret ' ]
+}
+
+@test "qa.password : バックスペースで1文字消す" {
+  tput() { :; }
+  qa.password password_test <<<$'secx\x7fret'
+  [ "$password_test" == 'secret' ]
+}
+
+@test "qa.password : 空の状態のバックスペースは無視する" {
+  tput() { echo -n '<tput>'; }
+  export -f tput
+  run timeout 10 bash -c "source '${BATS_TEST_DIRNAME}/../lib/qa'; qa.password p <<<\$'\x7fab'; echo \"[\$p]\""
+  echo "status: ${status}"
+  echo "output: ${output}"
+  [ "$status" -eq 0 ]
+  [ "${output}" == $'p: **\n[ab]' ]
+}

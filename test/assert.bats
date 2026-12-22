@@ -3,6 +3,9 @@
 #             評価関数テスト
 # =====================================
 
+# BATS_TEST_TMPDIR が使えない旧版では実行しない
+bats_require_minimum_version 1.7.0
+
 setup() {
   load $BATS_TEST_DIRNAME/../lib/assert
 
@@ -98,4 +101,85 @@ setup() {
   echo "output: ${output}"
   [ "$status" -eq 0 ]
   [[ "${output}" =~ 100/100:\[#+]$ ]]
+}
+
+# 呼び出し回数を記録し、指定回数目で成功するコマンド
+__succeed_at() {
+  echo x >> "${BATS_TEST_TMPDIR}/calls"
+  [ "$(wc -l < "${BATS_TEST_TMPDIR}/calls")" -ge "$1" ]
+}
+
+# 終了しない不具合でテストが止まらないよう、別プロセスで時間制限を付けて実行する
+__run_isolated() {
+  export -f __succeed_at
+  export BATS_TEST_TMPDIR
+  run timeout 10 bash -c "source '${BATS_TEST_DIRNAME}/../lib/assert'; LOG_FORMAT='[%level]%msg'; $1"
+  echo "status: ${status}"
+  echo "output: ${output}"
+}
+
+@test "assert.retry : 初回で成功したら1回だけ実行する" {
+  __run_isolated 'assert.retry -n 3 -w 0 __succeed_at 1; echo after'
+  [ "$status" -eq 0 ]
+  [ "$output" == 'after' ]
+  [ "$(wc -l < "${BATS_TEST_TMPDIR}/calls")" -eq 1 ]
+}
+
+@test "assert.retry : 再試行で成功したら終了する" {
+  __run_isolated 'assert.retry -n 5 -w 0 __succeed_at 2; echo "after:$?"'
+  [ "$status" -eq 0 ]
+  [ "$output" == 'after:0' ]
+  [ "$(wc -l < "${BATS_TEST_TMPDIR}/calls")" -eq 2 ]
+}
+
+@test "assert.retry : 最後まで失敗したら処理全体を終了する" {
+  __run_isolated 'assert.retry -n 3 -w 0 __succeed_at 99; echo after'
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'!!FAILED:RETRY 3!!'* ]]
+  [[ "$output" != *'after'* ]]
+  [ "$(wc -l < "${BATS_TEST_TMPDIR}/calls")" -eq 3 ]
+}
+
+@test "assert.retry : -n と -w が数値以外ならエラー" {
+  __run_isolated 'assert.retry -n a true'
+  [ "$status" -eq 1 ]
+  __run_isolated 'assert.retry -w a true'
+  [ "$status" -eq 1 ]
+}
+
+@test "assert.lock : サブシェルを抜けると解除し、終了コードを保つ" {
+  __run_isolated 'cd "$BATS_TEST_TMPDIR"; ( assert.lock l.lock; [ -e l.lock ] && echo locked; exit 7 ); echo "rc:$?"; [ ! -e l.lock ] && echo unlocked'
+  [ "$status" -eq 0 ]
+  [ "$output" == $'locked\nrc:7\nunlocked' ]
+}
+
+@test "assert.lock : 保持中はタイムアウトし、他者のロックを消さない" {
+  # 書き込み可能な権限にすることで、権限を無視できる root と同じ条件にする
+  __run_isolated 'cd "$BATS_TEST_TMPDIR"; ( assert.lock l.lock; chmod 0666 l.lock; ( assert.lock -w 0 l.lock; echo entered ); echo "rc:$?"; [ -e l.lock ] && echo kept )'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'rc:124\nkept' ]]
+  [[ "$output" != *'entered'* ]]
+}
+
+@test "assert.lock : タイムアウト秒数が数値以外ならエラー" {
+  __run_isolated 'cd "$BATS_TEST_TMPDIR"; assert.lock -w a l.lock; echo after'
+  [ "$status" -eq 1 ]
+  [[ "$output" != *'after'* ]]
+}
+
+@test "assert.lock : 並行実行しても処理が重ならない" {
+  __run_isolated '
+    cd "$BATS_TEST_TMPDIR"; echo 0 > count
+    for i in 1 2 3 4 5; do
+      ( for j in 1 2 3 4; do ( assert.lock l.lock; n=$(cat count); sleep 0.01; echo $((n + 1)) > count ); done ) &
+    done
+    wait; cat count'
+  [ "$status" -eq 0 ]
+  [ "$output" == '20' ]
+}
+
+@test "assert.lock : TERM を受けたら解除して処理を終了する" {
+  __run_isolated 'cd "$BATS_TEST_TMPDIR"; ( assert.lock l.lock; kill -TERM $BASHPID; echo continued ); echo "rc:$?"; [ ! -e l.lock ] && echo unlocked'
+  [ "$status" -eq 0 ]
+  [ "$output" == $'rc:143\nunlocked' ]
 }

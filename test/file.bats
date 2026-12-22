@@ -3,6 +3,9 @@
 #             評価関数テスト
 # =====================================
 
+# BATS_TEST_TMPDIR が使えない旧版では実行しない
+bats_require_minimum_version 1.7.0
+
 setup() {
   load $BATS_TEST_DIRNAME/../lib/file
   EXECUTABLE_FILE="${BATS_TMPDIR}/execfile"
