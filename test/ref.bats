@@ -37,7 +37,8 @@ setup() {
   echo "status: ${status}"
   echo "output: ${output}"
   [ "$status" -eq 0 ]
-  [[ "${output}" =~ "echo is a shell builtin" ]]
+  # 表示言語に依存しないよう、type の結果と比較する
+  [ "${output}" == "$(type echo)" ]
 }
 
 @test "ref should display type for an external command (e.g., ls)" {
@@ -45,7 +46,7 @@ setup() {
   echo "status: ${status}"
   echo "output: ${output}"
   [ "$status" -eq 0 ]
-  [[ "${output}" =~ "ls is" ]] # Output might vary, e.g., "ls is /bin/ls"
+  [ "${output}" == "$(type ls)" ]
 }
 
 @test "ref should display type for a non-existent command" {
@@ -53,7 +54,7 @@ setup() {
   echo "status: ${status}"
   echo "output: ${output}"
   [ "$status" -eq 1 ] # `type` command returns 1 for not found
-  [[ "${output}" =~ "not found" ]]
+  [[ "${output}" == *'non_existent_command_123'* ]]
 }
 
 @test "ref -l should list functions with summaries" {

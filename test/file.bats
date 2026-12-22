@@ -8,20 +8,14 @@ bats_require_minimum_version 1.7.0
 
 setup() {
   load $BATS_TEST_DIRNAME/../lib/file
-  EXECUTABLE_FILE="${BATS_TMPDIR}/execfile"
+  # 検索系のテストに影響しないよう、BATS_TEST_TMPDIR の外（実行後に bats が削除）に置く
+  local dir="${BATS_TEST_TMPDIR}-setup"
+  mkdir -p "$dir"
+  EXECUTABLE_FILE="${dir}/execfile"
   echo "${EXECUTABLE_FILE}" > "${EXECUTABLE_FILE}"
   chmod +x "${EXECUTABLE_FILE}"
-  NOTEXECUTABLE_FILE="${BATS_TMPDIR}/notexecfile"
+  NOTEXECUTABLE_FILE="${dir}/notexecfile"
   echo "${NOTEXECUTABLE_FILE}" > "${NOTEXECUTABLE_FILE}"
-}
-
-teardown() {
-  if [ ! -z "${EXECUTABLE_FILE+x}" ];then
-    rm -f "${EXECUTABLE_FILE}"
-  fi
-  if [ ! -z "${NOTEXECUTABLE_FILE+x}" ];then
-    rm -f "${NOTEXECUTABLE_FILE}"
-  fi
 }
 
 @test "file.executable : empty" {
@@ -73,7 +67,9 @@ teardown() {
 
 @test "file.isBelongedTo $(basename ${BATS_TEST_DIRNAME})" {
   parent="$(basename ${BATS_TEST_DIRNAME})"
+  pushd "${BATS_TEST_DIRNAME}"
   run file.isBelongedTo "${parent}"
+  popd
   echo "status: ${status}"
   echo "output: ${output}"
   [ "$status" -eq 0 ]

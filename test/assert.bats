@@ -21,13 +21,6 @@ setup() {
   [ "$status" -eq 0 ]
 }
 
-@test "assert.isRoot : other" {
-  run assert.isRoot other
-  echo "status: ${status}"
-  echo "output: ${output}"
-  [ "$status" -eq 1 ]
-}
-
 @test "assert.installed : function" {
   run assert.installed assert.installed
   echo "status: ${status}"
@@ -43,13 +36,6 @@ setup() {
 }
 
 @test "assert.installed : file" {
-  run assert.installed wget
-  echo "status: ${status}"
-  echo "output: ${output}"
-  [ "$status" -eq 0 ]
-}
-
-@test "assert.installed : alias" {
   run assert.installed ls
   echo "status: ${status}"
   echo "output: ${output}"
@@ -77,30 +63,6 @@ setup() {
   echo "output: ${output}"
   [ "$status" -eq 1 ]
   [ "${output}" == '[ERROR]!!FAILED!! -exec-> false ' ]
-}
-
-@test "assert.progress : empty" {
-  run assert.progress
-  echo "status: ${status}"
-  echo "output: ${output}"
-  [ "$status" -eq 1 ]
-  [[ "${output}" =~ ^[^\S]+0/100:\[[^\S]+]$ ]]
-}
-
-@test "assert.progress : 10%" {
-  run assert.progress <<<"10"
-  echo "status: ${status}"
-  echo "output: ${output}"
-  [ "$status" -eq 1 ]
-  [[ "${output}" =~ ^[^\S]+10/100:\[#+[^\S]+]$ ]]
-}
-
-@test "assert.progress : full" {
-  run assert.progress <<<"100"
-  echo "status: ${status}"
-  echo "output: ${output}"
-  [ "$status" -eq 0 ]
-  [[ "${output}" =~ 100/100:\[#+]$ ]]
 }
 
 # 呼び出し回数を記録し、指定回数目で成功するコマンド
@@ -199,4 +161,58 @@ __run_isolated() {
   PATH="${BATS_TEST_TMPDIR}/a  b:$PATH"
   run assert.installed spacecmd
   [ "$status" -eq 0 ]
+}
+
+@test "assert.isRoot : 実在する一般ユーザー" {
+  id -u nobody >/dev/null 2>&1 || skip "nobody がないのでテストをスキップします"
+  run assert.isRoot nobody
+  [ "$status" -eq 1 ]
+}
+
+@test "assert.isRoot : 省略時は実行ユーザーを判定する" {
+  whoami() { echo root; }
+  assert.isWindows || {
+    run assert.isRoot
+    [ "$status" -eq 0 ]
+  }
+  id -u nobody >/dev/null 2>&1 || skip "nobody がないのでテストをスキップします"
+  whoami() { echo nobody; }
+  run assert.isRoot
+  [ "$status" -eq 1 ]
+}
+
+@test "assert.exec : 失敗したら処理全体を終了し、成功したら続ける" {
+  __run_isolated 'assert.exec false; echo after'
+  [ "$status" -eq 1 ]
+  [[ "$output" != *'after'* ]]
+  __run_isolated 'assert.exec true; echo after'
+  [ "$status" -eq 0 ]
+  [ "$output" == 'after' ]
+}
+
+# 幅を 100 文字に固定し、最後に表示したバーを検証する
+# param1 期待する進捗率
+# param2 期待する終了コード
+# param3 入力
+__assert_progress() {
+  tput() { echo 110; }
+  run assert.progress <<<"$3"
+  local bar=$(printf '%*s' "$1" | tr ' ' '#')$(printf '%*s' "$((100 - $1))")
+  local actual="${output##*$'\r\033[K'}"
+  echo "status: ${status}"
+  echo "actual: ${actual}"
+  [ "$status" -eq "$2" ]
+  [ "${actual}" == "$(printf '%3s' "$1")/100:[${bar}]" ]
+}
+
+@test "assert.progress : 進捗率に応じた長さのバーを表示する" {
+  __assert_progress 0 1 ''
+  __assert_progress 10 1 '10'
+  __assert_progress 100 0 '100'
+}
+
+@test "assert.progress : 100 を超える値は 100 とし、複数行は順に表示する" {
+  __assert_progress 100 0 '150'
+  __assert_progress 60 1 $'10\n60'
+  [[ "${output}" == *' 10/100:['*' 60/100:['* ]]
 }

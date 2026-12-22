@@ -3,6 +3,9 @@
 #           ログ出力関数テスト
 # =====================================
 
+# BATS_TEST_TMPDIR が使えない旧版では実行しない
+bats_require_minimum_version 1.7.0
+
 setup() {
   # テスト対象モジュールの読込み
   load $BATS_TEST_DIRNAME/../lib/log
@@ -113,4 +116,43 @@ EOS
   [ "${output}" == $'hello\npiped' ]
   [ "$(cat "${dir}/op.log")" == $'hello\npiped' ]
   [ "$(cat "${dir}/logs/op.log")" == 'other' ]
+}
+
+@test "log.* : INFO は標準出力、WARN と ERROR は標準エラー出力に出力する" {
+  [ "$(log.info msg 2>/dev/null)" == '[INFO ]msg' ]
+  [ "$(log.info msg 2>&1 >/dev/null)" == '' ]
+  [ "$(log.warn msg 2>/dev/null)" == '' ]
+  [ "$(log.warn msg 2>&1 >/dev/null)" == '[WARN ]msg' ]
+  [ "$(log.error msg 2>/dev/null)" == '' ]
+  [ "$(log.error msg 2>&1 >/dev/null)" == '[ERROR]msg' ]
+}
+
+@test "log.info : 既定のフォーマットで日時と呼び出し元を出力する" {
+  cat > "${BATS_TEST_TMPDIR}/caller.sh" <<EOS
+source '${BATS_TEST_DIRNAME}/../lib/log'
+call_log() {
+  log.info 'hello'
+}
+call_log
+EOS
+  run bash "${BATS_TEST_TMPDIR}/caller.sh"
+  echo "output: ${output}"
+  [ "$status" -eq 0 ]
+  [[ "$output" =~ ^\[[0-9]{4}-[0-9]{2}-[0-9]{2}\ [0-9]{2}:[0-9]{2}:[0-9]{2}\]\[INFO\ \]\[caller\.sh#call_log:3\]:hello$ ]]
+}
+
+@test "log.info : 設定に応じて標準出力とシステムログに出力する" {
+  # 実際のシステムログに書き込まないよう、受け取った引数を記録する代役を使う
+  logger() { echo "$*" >> "${BATS_TEST_TMPDIR}/syslog"; }
+  run log.info 'a/b {}' 'c'
+  [ "$output" == '[INFO ]a/b c' ]
+  [ ! -e "${BATS_TEST_TMPDIR}/syslog" ]
+  OUTPUT_LOGGING=FALSE
+  SYSTEM_LOGGING=TRUE
+  run log.info 'a/b {}' 'c'
+  [ "$status" -eq 0 ]
+  [ "$output" == '' ]
+  run log.error 'failed'
+  [ "$(cat "${BATS_TEST_TMPDIR}/syslog")" == '-i -p info a/b c
+-i -p err failed' ]
 }
