@@ -5,7 +5,8 @@
 BASE="$(cd $(dirname ${BASH_SOURCE:-$0}); pwd)"
 DOWNLOAD_DIR_NAME="bats-module"
 INSTALL_DIR="/usr/local"
-DOWNLOAD_URL='https://github.com/sstephenson/bats.git'
+DOWNLOAD_URL='https://github.com/bats-core/bats-core.git'
+DOWNLOAD_VERSION='v1.14.0'
 
 function __log() {
   echo "[$(date +'%Y-%m-%d %H:%M:%s')]$*"
@@ -26,6 +27,11 @@ function install() {
     echo;
     infoLog "既にBatsがインストールされています"
     infoLog " -> which bats : $(type -p bats)"
+    if [[ "$(bats --version)" == 'Bats 0.'* ]];then
+      errorLog "旧版の $(bats --version) ではテストを実行できません"
+      errorLog "旧版を削除してから再度実行してください"
+      exit 9
+    fi
     exit 0
   fi
 
@@ -47,8 +53,8 @@ function install() {
   echo;
   infoLog "Batsモジュールを取得します"
   cd "${BASE}"
-  git clone "${DOWNLOAD_URL}" ${DOWNLOAD_DIR_NAME}
-  infoLog "最新のBatsモジュールを取得しました"
+  git clone --depth 1 --branch "${DOWNLOAD_VERSION}" "${DOWNLOAD_URL}" ${DOWNLOAD_DIR_NAME}
+  infoLog "Batsモジュール(${DOWNLOAD_VERSION})を取得しました"
   cd "${DOWNLOAD_DIR}"
   ${DOWNLOAD_DIR}/install.sh "${INSTALL_DIR}"
   infoLog "Batsモジュールのインストールが完了しました"

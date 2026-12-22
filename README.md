@@ -30,6 +30,14 @@ func.name() {
 - `returnCd` / `exitCd` は `コード:説明` の形式で、コロンの後に空白を入れません。
 - 使用例は `# ----` の後に `# usage)` を付けて記述します。
 
+## テスト
+テストには [bats-core](https://github.com/bats-core/bats-core) 1.7.0 以上が必要です。旧版の `sstephenson/bats` では実行できません。
+
+```bash
+sudo ./bats-installer.sh  # bats-core を /usr/local にインストール
+bats test
+```
+
 ## 入力の扱い
 処理対象のデータを引数と入力ストリームのどちらでも受け取れる関数は、Unix コマンド（`cat` や `grep` など）と同じ規則で動作します。
 
