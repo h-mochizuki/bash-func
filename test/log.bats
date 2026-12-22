@@ -90,3 +90,27 @@ Can you hear me?' ]
 @test "log.info output : 末尾の改行は除く" {
   [ "$(log.info $'a\n'; echo -n END)" == '[INFO ]aEND' ]
 }
+
+@test "log.logger : 引数がなければエラー" {
+  run log.logger
+  [ "$status" -eq 9 ]
+  [[ "${output}" == 'Illegal parameters'* ]]
+}
+
+@test "log.to : LOG_DIR が空ならスクリプトと同じディレクトリに保存する" {
+  local dir="${BATS_TEST_TMPDIR}/a  b"
+  mkdir "$dir"
+  cat > "${dir}/run.sh" <<EOS
+source '${BATS_TEST_DIRNAME}/../lib/log'
+log.to op.log echo hello
+echo piped | log.to op.log
+LOG_DIR="\$(dirname "\$0")/logs"
+log.to op.log echo other >/dev/null
+EOS
+  run bash "${dir}/run.sh"
+  echo "output: ${output}"
+  [ "$status" -eq 0 ]
+  [ "${output}" == $'hello\npiped' ]
+  [ "$(cat "${dir}/op.log")" == $'hello\npiped' ]
+  [ "$(cat "${dir}/logs/op.log")" == 'other' ]
+}

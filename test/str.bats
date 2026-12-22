@@ -771,3 +771,31 @@ abc' ]
   run str.base64 -d 'YWJjZ'
   [ "$status" -ne 0 ]
 }
+
+@test "str.convert : 文字コードの異なるファイルを続けて変換する" {
+  printf '\x82\xa0\n' > "${BATS_TEST_TMPDIR}/sjis"
+  printf 'い\n' > "${BATS_TEST_TMPDIR}/utf8"
+  run str.convert "${BATS_TEST_TMPDIR}/sjis" "${BATS_TEST_TMPDIR}/utf8"
+  [ "$status" -eq 0 ]
+  [ "${output}" == $'あ\nい' ]
+  run str.convert "${BATS_TEST_TMPDIR}/utf8" "${BATS_TEST_TMPDIR}/sjis"
+  [ "$status" -eq 0 ]
+  [ "${output}" == $'い\nあ' ]
+}
+
+@test "str.toLf / str.toCrLf : 改行コードを変換する" {
+  [ "$(printf 'a\r\nb\n' | str.toLf | od -An -tx1 | tr -d ' ')" == '610a620a' ]
+  [ "$(printf 'a\r\nb\n' | str.toCrLf | od -An -tx1 | tr -d ' ')" == '610d0a620d0a' ]
+}
+
+@test "str.indexOf : mawk でも文字数で数える" {
+  command -v mawk >/dev/null || skip "mawk がないのでテストをスキップします"
+  ln -s "$(command -v mawk)" "${BATS_TEST_TMPDIR}/awk"
+  PATH="${BATS_TEST_TMPDIR}:$PATH"
+  export LC_ALL=C.UTF-8
+  run str.indexOf 'い' 'あい'
+  [ "$status" -eq 0 ]
+  [ "${output}" == '1' ]
+  run str.indexOf 'い' <<< 'あい'
+  [ "${output}" == '1' ]
+}

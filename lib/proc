@@ -7,7 +7,7 @@
 #     関数定義
 # ----------------
 proc.search() {
-  # プロセス名またはコマンドラインからプロセスを検索します
+  # プロセス名またはコマンドラインからプロセスを検索します（大文字と小文字は区別しません）
   # param1 検索文字列（省略時は全プロセス）
   # stdout PID、PPID、ユーザー、コマンド、引数
   # returnCd 0:一致した 1:一致しないか、psを実行できない
@@ -19,9 +19,9 @@ proc.search() {
   else
     ps -eo pid=,ppid=,user=,comm=,args= --sort=pid |
       awk -v pattern="$pattern" -v own="${BASHPID}" '
-        BEGIN { IGNORECASE=1 }
+        BEGIN { pattern = tolower(pattern) }
         $1 == own || $4 == "awk" || $4 == "grep" || $4 == "ps" { next }
-        index($0, pattern) { print; found=1 }
+        index(tolower($0), pattern) { print; found=1 }
         END { exit(found ? 0 : 1) }
       '
   fi

@@ -125,15 +125,20 @@ teardown() {
 }
 
 @test "file.isSame : targetdirectory not found" {
+  # 比較元と同じ内容のディレクトリで実行しても、存在しない比較先とは一致しない
+  cd "${BATS_TEST_DIRNAME}"
   run file.isSame "${BATS_TEST_DIRNAME}" "${BATS_TEST_DIRNAME}hogehogepiyopiyo"
   [ "$status" -eq 1 ]
-  [[ "${output}" =~ md5sum.*$ ]]
+  [ "${output}" == '' ]
 }
 
 @test "file.isSame : targetdirectory not match" {
-  run file.isSame "${BATS_TEST_DIRNAME}" "/tmp"
+  mkdir "${BATS_TEST_TMPDIR}/a" "${BATS_TEST_TMPDIR}/b"
+  echo 1 > "${BATS_TEST_TMPDIR}/a/f"
+  echo 2 > "${BATS_TEST_TMPDIR}/b/f"
+  run file.isSame "${BATS_TEST_TMPDIR}/a" "${BATS_TEST_TMPDIR}/b"
   [ "$status" -eq 1 ]
-  [[ "${output}" =~ md5sum.*$ ]]
+  [ "${output}" == '' ]
 }
 
 @test "file.changedSince : 基準時刻より新しいファイルを返す" {
@@ -387,4 +392,69 @@ pipe' ]
   run file.absolutePath "${real}/not-found" "${real}/a.txt"
   [ "$status" -eq 1 ]
   [ "${output}" == "${real}/a.txt" ]
+}
+
+@test "file.isSame : 内容が違うファイルは一致しない" {
+  echo 1 > "${BATS_TEST_TMPDIR}/a"
+  echo 2 > "${BATS_TEST_TMPDIR}/b"
+  run file.isSame "${BATS_TEST_TMPDIR}/a" "${BATS_TEST_TMPDIR}/b"
+  [ "$status" -eq 1 ]
+}
+
+@test "file.isSame : 片方にだけファイルがあれば一致しない" {
+  cd "$BATS_TEST_TMPDIR"
+  mkdir 'a  b' c
+  echo 1 | tee 'a  b/f  1' > 'c/f  1'
+  run file.isSame 'a  b' c
+  [ "$status" -eq 0 ]
+  echo 2 > c/extra
+  run file.isSame 'a  b' c
+  [ "$status" -eq 1 ]
+  run file.isSame c 'a  b'
+  [ "$status" -eq 1 ]
+}
+
+@test "file.isSame : 空のディレクトリ同士は一致する" {
+  mkdir "${BATS_TEST_TMPDIR}/a" "${BATS_TEST_TMPDIR}/b"
+  run file.isSame "${BATS_TEST_TMPDIR}/a" "${BATS_TEST_TMPDIR}/b"
+  [ "$status" -eq 0 ]
+  [ "${output}" == '' ]
+}
+
+@test "file.isSame : 呼び出し元の trap を変更しない" {
+  run bash -c "source '${BATS_TEST_DIRNAME}/../lib/file'; trap 'echo bye' EXIT TERM; file.isSame '${BATS_TEST_DIRNAME}' '${BATS_TEST_DIRNAME}'; trap -p"
+  [ "$status" -eq 0 ]
+  [ "${output}" == "trap -- 'echo bye' EXIT
+trap -- 'echo bye' SIGTERM
+bye" ]
+}
+
+@test "file.isBelongedTo : 空白を含むディレクトリから親を遡って探す" {
+  mkdir -p "${BATS_TEST_TMPDIR}/a  b/c d"
+  touch "${BATS_TEST_TMPDIR}/a  b/target-file"
+  run timeout 10 bash -c "source '${BATS_TEST_DIRNAME}/../lib/file'; cd '${BATS_TEST_TMPDIR}/a  b/c d'; file.isBelongedTo target-file; echo \"rc:\$?\"; file.isBelongedTo not-found-file-zz; echo \"rc:\$?\""
+  echo "output: ${output}"
+  [ "$status" -eq 0 ]
+  [ "${output}" == "${BATS_TEST_TMPDIR}/a  b/target-file
+rc:0
+rc:1" ]
+}
+
+@test "file.changedSince : 基準時刻ちょうどのファイルを含める" {
+  touch -d @1600000000 "${BATS_TEST_TMPDIR}/equal"
+  touch -d @1599999999.9 "${BATS_TEST_TMPDIR}/old"
+  run file.changedSince 1600000000 "$BATS_TEST_TMPDIR"
+  [ "$status" -eq 0 ]
+  [ "${output}" == "${BATS_TEST_TMPDIR}/equal" ]
+  run file.changedSince 1600000000 "${BATS_TEST_TMPDIR}/equal" "${BATS_TEST_TMPDIR}/old"
+  [ "$status" -eq 0 ]
+  [ "${output}" == "${BATS_TEST_TMPDIR}/equal" ]
+}
+
+@test "dir.tree : 空白を含むパスを表示する" {
+  mkdir -p "${BATS_TEST_TMPDIR}/a  b/c"
+  run dir.tree "${BATS_TEST_TMPDIR}/a  b"
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" == "${BATS_TEST_TMPDIR}/a  b" ]
+  [ "${lines[1]}" == '|- c' ]
 }

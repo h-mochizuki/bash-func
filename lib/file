@@ -2,7 +2,7 @@
 # =====================================
 #           ファイル操作関数定義
 # =====================================
-base="$(cd $(dirname ${BASH_SOURCE:-$0}); pwd)"
+base="$(cd "$(dirname "${BASH_SOURCE:-$0}")"; pwd)"
 
 # ----------------
 #     関数定義
@@ -136,13 +136,23 @@ file.isBelongedTo() {
       echo "${cur}/${target}"
       return 0
     }
-    cur="$(dirname ${cur})"
+    cur="$(dirname "${cur}")"
   done
   return 1
 }
 
+__file.checksums() (
+  # ディレクトリに含まれる全ファイルのチェックサムを、パス順に返します
+  # param1 ディレクトリ
+  # stdout チェックサムと相対パスの一覧
+  # returnCd 0:正常 それ以外:読み取れないファイルまたはディレクトリがある
+  set -o pipefail
+  cd "${1}" >/dev/null && find . -type f -exec md5sum {} + | LC_ALL=C sort -k 2
+)
+
 file.isSame() {
   # 2つのファイルもしくはディレクトリが同じものかを比較します
+  # ディレクトリの場合は、含まれるファイルのパスと内容を比較します（空のディレクトリ同士は一致）
   # param1 比較対象ファイル1
   # param2 比較対象ファイル2
   # returnCd 0:一致した それ以外:一致しなかった
@@ -150,20 +160,11 @@ file.isSame() {
   file.isDirectory "${1}"
   if [[ "$?" -eq 0 ]];then
     file.isFile "${2}" && echo "'${2}' is not directroy" && return 2
-    local tmpfile=$(mktemp)
-    rm_tmpfile() {
-      [[ -f "${tmpfile}" ]] && rm -f "${tmpfile}"
-    }
-    trap rm_tmpfile EXIT RETURN
-    trap 'trap - EXIT RETURN; rm_tmpfile; exit -1' INT PIPE TERM
-    (
-      cd "${1}"
-      find . -type f -exec md5sum {} \; > "${tmpfile}"
-    )
-    (
-      cd "${2}"
-      md5sum --quiet -c "${tmpfile}" >/dev/null
-    )
+    file.isDirectory "${2}" || return 1
+    local sums1 sums2
+    sums1=$(__file.checksums "${1}") || return 1
+    sums2=$(__file.checksums "${2}") || return 1
+    [[ "${sums1}" == "${sums2}" ]]
   else
     file.isDirectory "${2}" && echo "'${2}' is directory" && return 2
     cmp -s "${1}" "${2}" 2>/dev/null
@@ -197,7 +198,8 @@ file.changedSince() {
         printf '%s\n' "$path"
       fi
     elif [[ -d "$path" ]];then
-      find "$path" -type f -newermt "@${epoch%.*}" -print 2>/dev/null
+      # -newermt は指定時刻ちょうどを含まないため、1ナノ秒前を指定する
+      find "$path" -type f -newermt "@$(( ${epoch%.*} - 1 )).999999999" -print 2>/dev/null
     fi
   done
   return 0
@@ -282,7 +284,7 @@ dir.tree() (
   # ディレクトリ階層構造を表示します
   # param1 ファイルパス
   # stdout ディレクトリ階層構造
-  cd ${1:-.} >/dev/null 2>&1 && {
+  cd "${1:-.}" >/dev/null 2>&1 && {
     pwd
     find . | sort | sed '1d;s/^\.//;s/\/\([^/]*\)$/|- \1/;s/\/[^/|]*/|  /g'
   } || {

@@ -47,3 +47,16 @@ setup() {
   [ "$status" -eq 1 ]
   [ "$output" = '' ]
 }
+
+@test "proc.search : awk の種類によらず大文字と小文字を区別しない" {
+  local awk
+  for awk in gawk mawk; do
+    command -v "$awk" >/dev/null || continue
+    mkdir "${BATS_TEST_TMPDIR}/${awk}"
+    ln -s "$(command -v "$awk")" "${BATS_TEST_TMPDIR}/${awk}/awk"
+    ps() { echo '1 0 user cmd /bin/BashFuncTarget'; }
+    PATH="${BATS_TEST_TMPDIR}/${awk}:$PATH" run proc.search bashfunctarget
+    echo "awk: ${awk} status: ${status} output: ${output}"
+    [ "$status" -eq 0 ]
+  done
+}

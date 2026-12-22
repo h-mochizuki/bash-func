@@ -2,7 +2,7 @@
 # =====================================
 #              評価関数定義
 # =====================================
-base="$(cd $(dirname ${BASH_SOURCE:-$0}); pwd)"
+base="$(cd "$(dirname "${BASH_SOURCE:-$0}")"; pwd)"
 source "${base}/log"
 source "${base}/file"
 source "${base}/str"
@@ -42,11 +42,11 @@ assert.installed() {
   # returnCd 0:実行可能 1:実行不可
   [[ "$#" -eq 0 ]] && return 1
   case "$(type -t ${1})" in
-    builtin|function)
+    builtin|function|alias)
       return 0
       ;;
-    file|alias)
-      file.executable $(type -P "${1}")
+    file)
+      file.executable "$(type -P "${1}")"
       ;;
     *)
       return 1
@@ -210,6 +210,7 @@ assert.progress() {
   # input-stream 進捗率（0～100の数値）
   # param1 進捗率（0～100の数値）
   # stdout プログレスバー
+  # returnCd 0:100%に達した 1:100%に達しなかった
   # ----
   # usage)
   # (echo 10; sleep 1;echo 50;sleep 1;echo 100) | assert.progress

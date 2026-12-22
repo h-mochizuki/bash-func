@@ -183,3 +183,20 @@ __run_isolated() {
   [ "$status" -eq 0 ]
   [ "$output" == $'rc:143\nunlocked' ]
 }
+
+@test "assert.installed : 同名の実行ファイルがない alias" {
+  shopt -s expand_aliases
+  alias bash_func_only_alias='echo x'
+  run assert.installed bash_func_only_alias
+  unalias bash_func_only_alias
+  [ "$status" -eq 0 ]
+}
+
+@test "assert.installed : 空白を含むパスのコマンド" {
+  mkdir "${BATS_TEST_TMPDIR}/a  b"
+  printf '#!/bin/sh\n' > "${BATS_TEST_TMPDIR}/a  b/spacecmd"
+  chmod +x "${BATS_TEST_TMPDIR}/a  b/spacecmd"
+  PATH="${BATS_TEST_TMPDIR}/a  b:$PATH"
+  run assert.installed spacecmd
+  [ "$status" -eq 0 ]
+}

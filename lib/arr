@@ -203,6 +203,7 @@ arr.excludes() {
   # input-stream 配列（1行1要素。param1+ が指定された場合は無視）
   # param1+ 配列
   # stdout 指定要素を取り除いた配列
+  # returnCd 0:正常 1:不明なオプション
   local args=("$@")
   local exclude_context=()
   local exclude_regex=()
@@ -228,8 +229,8 @@ arr.excludes() {
         fi
       ;;
       -*)
-        echo "Unknown option: ${args[0]}"
-        exit 1
+        echo "Unknown option: ${args[0]}" >&2
+        return 1
         ;;
       *)
         items+=( "${args[0]}" )

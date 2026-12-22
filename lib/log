@@ -131,7 +131,7 @@ log.logger() {
   # ----
   # usage) log.logger '[INFO|WARN|ERROR]' '{} is {}.' 'This' 'mine'
   if [ "$#" -lt 1 ];then
-    errorLog "Illegal palameters exception: You should give log-level and message or more parameters."
+    echo "Illegal parameters exception: You should give log-level and message or more parameters." >&2
     return 9
   fi
   local level="$1";shift
@@ -232,7 +232,7 @@ log.to() {
   local logfile=$(echo "$LOG_FILE" | sed -e "s/%timestamp/$timestamp/g" -e "s/%file/$(basename ${basefile%.*})/g")
   if [ "$#" -gt 0 ];then
     if [ $(echo "$1" | grep -c '/') -eq 0 ];then
-      logfile="${LOG_DIR:-$(dirname $0))}/${1}";shift
+      logfile="${LOG_DIR:-$(dirname -- "$0")}/${1}";shift
     else
       logfile="${1}";shift
     fi
@@ -242,7 +242,7 @@ log.to() {
     cmd="$1";shift
   fi
   local args=( "$@" )
-  dir="$(dirname $logfile)"
+  local dir="$(dirname -- "$logfile")"
   if [ ! -d "$dir" ];then
     echo "'$dir' is not found."
     mkdir -p "$dir"

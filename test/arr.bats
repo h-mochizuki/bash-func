@@ -666,3 +666,11 @@ sed"
   [ "$status" -eq 0 ]
   [ "${output}" == $'*\na  b\na b\n-n' ]
 }
+
+@test "arr.excludes : 不明なオプションは処理を終了せずエラーを返す" {
+  run bash -c "source '${BATS_TEST_DIRNAME}/../lib/arr'; arr.excludes -z a 2>/dev/null; echo \"rc:\$?\""
+  [ "${output}" == 'rc:1' ]
+  run arr.excludes -z a
+  [ "$status" -eq 1 ]
+  [ "${output}" == 'Unknown option: -z' ]
+}

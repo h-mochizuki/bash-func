@@ -2,12 +2,22 @@
 # =====================================
 #        サブプロンプト関数定義
 # =====================================
-base="$(cd $(dirname ${BASH_SOURCE:-$0}); pwd)"
+base="$(cd "$(dirname "${BASH_SOURCE:-$0}")"; pwd)"
 source "${base}/file"
 
 # ----------------
 #     関数定義
 # ----------------
+__sub.initfile() {
+  # 既定の設定ファイルの内容を返します
+  # stdout 設定ファイルの内容
+  cat <<EOF
+#!/bin/bash --init-file
+PS1="\[\033[01;34m\]\u\[\033[00m\]\$ "
+[[ -d "${base}" ]] && for f in "${base}"/*;do source "\${f}"; done
+EOF
+}
+
 sub.new() (
   # 設定ファイルを読み込んでサブプロンプトを開始します
   # 設定ファイルは親フォルダを遡って探索されます
@@ -16,33 +26,31 @@ sub.new() (
   # stdout 設定ファイルを作成した場合はその旨のメッセージ
   # returnCd サブプロンプトの終了コード
   local initfile="${1:-.subrc}"
-  local ifile="$(file.isBelongedTo ${initfile})"
+  local ifile="$(file.isBelongedTo "${initfile}")"
   [[ "x${ifile}" == "x" ]] && {
-    ifile="$(pwd)/$(basename ${initfile})"
-    cat >${ifile} <<EOF
-#!/bin/bash --init-file
-PS1="\[\033[01;34m\]\u\[\033[00m\]\$ "
-[[ -d "${base}" ]] && for f in \$(find "${base}" -type f);do source "\${f}"; done
-EOF
+    ifile="$(pwd)/$(basename "${initfile}")"
+    __sub.initfile >"${ifile}"
     echo "${initfile} is not found."
     echo "created init-file: ${ifile}"
   }
-  bash --init-file ${ifile}
+  bash --init-file "${ifile}"
 )
 
 sub.temp() (
   # 使い捨てのサブプロンプト環境を開始します
+  # 設定ファイルは親フォルダを遡って探索されます
+  # 設定ファイルが見つからない場合、既定の設定を一時ファイルに作成し、終了後に削除します
   # param1 設定ファイル名（デフォルト: .subrc）
   # returnCd サブプロンプトの終了コード
   local initfile="${1:-.subrc}"
-  initfile="$(file.isBelongedTo ${initfile})"
+  initfile="$(file.isBelongedTo "${initfile}")"
+  if [[ -n "${initfile}" ]];then
+    bash --init-file "${initfile}"
+    return
+  fi
   unset tmpfile
   trap '[[ "${tmpfile}" ]] && rm -f ${tmpfile}' EXIT HUP INT QUIT TERM RETURN
   local tmpfile=$(mktemp 2>/dev/null||mktemp -t tmp)
-  cat >${tmpfile} <<EOF
-#!/bin/bash --init-file
-PS1="\[\033[01;34m\]\u\[\033[00m\]\$ "
-[[ -d "${base}" ]] && for f in \$(find "${base}" -type f);do source "\${f}"; done
-EOF
+  __sub.initfile >${tmpfile}
   bash --init-file ${tmpfile}
 )

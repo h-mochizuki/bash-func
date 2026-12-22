@@ -447,3 +447,26 @@ Member[1]_name="Su # zuki"
 Member[1]_age="25"
 Member[2]_detail_age="30"' ]
 }
+
+@test "yml.toEnv : eval しても値を実行・展開しない" {
+  local yml='a: say "hi" x
+b: $(touch ran)`touch ran`
+c: $HOME
+d: C:\new\
+e:
+  - $(touch ran)'
+  cd "$BATS_TEST_TMPDIR"
+  run yml.toEnv <<< "$yml"
+  echo "output: ${output}"
+  [ "$status" -eq 0 ]
+  eval "$output"
+  [ ! -e ran ]
+  [ "$a" == 'say "hi" x' ]
+  [ "$b" == '$(touch ran)`touch ran`' ]
+  [ "$c" == '$HOME' ]
+  [ "$d" == 'C:\new\' ]
+  [ "${e[0]}" == '$(touch ran)' ]
+  # properties 形式ではエスケープしない
+  run yml.toProperties <<< 'c: "$HOME"'
+  [ "${output}" == 'c=$HOME' ]
+}

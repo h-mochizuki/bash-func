@@ -2,7 +2,7 @@
 # =====================================
 #               例外定義
 # =====================================
-base="$(cd $(dirname ${BASH_SOURCE:-$0}); pwd)"
+base="$(cd "$(dirname "${BASH_SOURCE:-$0}")"; pwd)"
 source "${base}/log"
 
 # ----------------
@@ -23,8 +23,8 @@ trycatch.example() {
 # ===================
 # Try Catch Example.
 # ===================
-source ${base}/try-catch
-source ${base}/log
+source "${base}/try-catch"
+source "${base}/log"
 
 # define exceptions
 export AnException=100
@@ -45,7 +45,7 @@ catch || {
     ;;
     *)
       log.error "\$EXCEPTION_CD : An unexpected exception was thrown"
-      throw \$exitCd
+      throw \$EXCEPTION_CD
     ;;
   esac
 }
@@ -76,7 +76,8 @@ catch() {
   # usage)
   # catch || { sub-shells }
   export EXCEPTION_CD=$?
-  (( $SAVED_OPT_E )) && set +e
+  # try の前に set -e が有効だった場合は元に戻す
+  [[ "${SAVED_OPT_E:-1}" -eq 0 ]] && set -e
   return "${EXCEPTION_CD}"
 }
 

@@ -25,7 +25,7 @@ catch || {
     ;;
     *)
       log.error "$EXCEPTION_CD : An unexpected exception was thrown"
-      throw $exitCd
+      throw $EXCEPTION_CD
     ;;
   esac
 }

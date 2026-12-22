@@ -55,6 +55,7 @@ __yml.parse() {
   #   --key-separator : キーを分割するセパレータ（不正文字列もこれで置換されます）
   #   --value-prefix  : バリューの接頭語
   #   --value-suffix  : バリューの接尾辞
+  #   --value-escape  : バリュー内でバックスラッシュを付ける文字（awk の正規表現）
   #   --index-prefix  : 配列インデックスの接頭語
   #   --index-suffix  : 配列インデックスの接尾辞
   local OPT
@@ -63,6 +64,7 @@ __yml.parse() {
   local separator=''
   local value_prefix=''
   local value_suffix=''
+  local value_escape=''
   local index_prefix=''
   local index_suffix=''
   local fs=$(echo @|tr @ '\034')
@@ -80,6 +82,7 @@ __yml.parse() {
       --key-separator) separator="$2"; shift 2;;
       --value-prefix) value_prefix="$2"; shift 2;;
       --value-suffix) value_suffix="$2"; shift 2;;
+      --value-escape) value_escape="$2"; shift 2;;
       --index-prefix) index_prefix="$2"; shift 2;;
       --index-suffix) index_suffix="$2"; shift 2;;
     esac
@@ -126,6 +129,7 @@ __yml.parse() {
       offset = 0;
     }
     if (length($3) > 0) {
+      if (length("'"${value_escape:+x}"'") > 0) {gsub( /'"${value_escape:-x}"'/, "\\\\&", $3)}
       vn="";
       for (i=0; i<indent + offset; i++) {
         if (length(vname[i]) > 0) {vn = (vn)(vname[i])("'${separator}'")}
@@ -142,6 +146,7 @@ yml.toEnv() {
   # YAMLを環境変数方式に変換します
   # 環境変数のキーにドットやハイフンは使用できないため
   # それらが使用されていた場合アンダースコアに変更されます
+  # 結果を eval や source しても値が実行・展開されないよう、バリューの \ " $ ` はエスケープします
   # opt: p 追加接頭語
   # input-stream 入力ストリーム
   # param1+ 入力ファイル（- は入力ストリーム。複数指定時は連結。指定された場合は、入力ストリームより優先）
@@ -166,6 +171,7 @@ yml.toEnv() {
     --key-separator '_' \
     --value-prefix '\"' \
     --value-suffix '\"' \
+    --value-escape '[\\"$`]' \
     --index-prefix '[' \
     --index-suffix ']' \
     --prefix "${prefix}"
