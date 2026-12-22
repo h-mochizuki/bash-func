@@ -98,3 +98,44 @@ setup() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"$file"* ]]
 }
+
+# pstree がない環境で実行する
+__without_pstree() {
+  local dir="${BATS_TEST_TMPDIR}/bin"
+  mkdir -p "$dir"
+  ln -sf "$(command -v awk)" "$dir/awk"
+  ps() {
+    [ "$*" == '-ef --forest' ] || return 99
+    echo 'UID   PID  PPID CMD'
+    echo 'root    1     0 init'
+    echo 'user   10     1  \_ parent'
+    echo 'user   20    10      \_ target'
+    echo 'user   30    20      |   \_ child'
+    echo 'user   40    30      |       \_ grandchild'
+    echo 'user   21    10      \_ sibling'
+    echo 'user  120     1  \_ other 20'
+  }
+  PATH="$dir"
+  "$@"
+}
+
+@test "proc.tree : pstree がなくても指定したプロセスの祖先と子孫だけを表示する" {
+  run __without_pstree proc.tree 20
+  echo "output: ${output}"
+  [ "$status" -eq 0 ]
+  [ "$output" == 'UID   PID  PPID CMD
+root    1     0 init
+user   10     1  \_ parent
+user   20    10      \_ target
+user   30    20      |   \_ child
+user   40    30      |       \_ grandchild' ]
+}
+
+@test "proc.tree : pstree がない場合の PID 省略と存在しない PID" {
+  run __without_pstree proc.tree
+  [ "$status" -eq 0 ]
+  [ "${#lines[@]}" -eq 8 ]
+  run __without_pstree proc.tree 999
+  [ "$status" -eq 1 ]
+  [ "$output" = '' ]
+}

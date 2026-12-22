@@ -3,6 +3,9 @@
 #           時間関係関数テスト
 # =====================================
 
+# BATS_TEST_TMPDIR が使えない旧版では実行しない
+bats_require_minimum_version 1.7.0
+
 setup() {
   # テスト対象モジュールの読込み
   load $BATS_TEST_DIRNAME/../lib/time
@@ -181,4 +184,88 @@ setup() {
     [ "$status" -eq 1 ]
     [ "${output}" == '' ]
   done
+}
+
+# 計測の前後で時計が指定ナノ秒だけ進んだように見せる
+# param1 進める量（ナノ秒。負数で戻す）
+__shift_clock() {
+  CLOCK_SHIFT="$1"
+  CLOCK_CALLED="${BATS_TEST_TMPDIR}/clock-called"
+  rm -f "$CLOCK_CALLED"
+  date() {
+    if [[ "$1" != '+%s%N' ]];then
+      command date "$@"
+    elif [[ -e "$CLOCK_CALLED" ]];then
+      echo $(( 1700000000000000000 + CLOCK_SHIFT ))
+    else
+      touch "$CLOCK_CALLED"
+      echo 1700000000000000000
+    fi
+  }
+}
+
+@test "time.elapsed : 計測中に時計が変わっても影響されない" {
+  [ -r /proc/uptime ] || skip "/proc/uptime がないのでテストをスキップします"
+  __shift_clock 30000000000
+  run time.elapsed true
+  echo "output: ${output}"
+  [ "$status" -eq 0 ]
+  [ "${output}" == '[elapsed 0 sec]' ]
+  __shift_clock -30000000000
+  run time.elapsed false
+  echo "output: ${output}"
+  [ "$status" -eq 1 ]
+  [ "${output}" == '[elapsed 0 sec]' ]
+}
+
+@test "time.elapsed : 時計が変わらなければナノ秒まで返す" {
+  ELAPSED_FORMAT='%-S.%N'
+  __time.uptime() { echo 100; }
+  __shift_clock 12345678
+  run time.elapsed true
+  echo "output: ${output}"
+  [ "${output}" == '0.012345678' ]
+}
+
+@test "time.elapsed : 起動からの経過時間を取得できなければ時計で計測する" {
+  __time.uptime() { return 1; }
+  __shift_clock 3000000000
+  run time.elapsed true
+  echo "output: ${output}"
+  [ "$status" -eq 0 ]
+  [ "${output}" == '[elapsed 3 sec]' ]
+}
+
+@test "time.diffTimestamp : 60秒以上の差を合計秒数で返す" {
+  run time.diffTimestamp 0 60
+  [ "$status" -eq 0 ]
+  [ "${output}" == '60s' ]
+  run time.diffTimestamp 70 0
+  [ "${output}" == '70s' ]
+  # 1日以上、および小数を含む場合（1秒未満は切り捨て）
+  run time.diffTimestamp 1700000000 1700100000
+  [ "${output}" == '100000s' ]
+  run time.diffTimestamp 0.5 100.25
+  [ "${output}" == '99s' ]
+}
+
+@test "time.diffTimestamp : 書式を指定した場合は時刻の形式で返す" {
+  run time.diffTimestamp 0 3725.5 '%H:%M:%S.%3N'
+  [ "$status" -eq 0 ]
+  [ "${output}" == '01:02:05.500' ]
+  run time.diffTimestamp 0 70 '%-Mm%-Ss'
+  [ "${output}" == '1m10s' ]
+  run time.diffTimestamp 0 70 '%s sec'
+  [ "${output}" == '70 sec' ]
+}
+
+@test "time.elapsed : 既定の書式では60秒以上も合計秒数で返す" {
+  # setup で上書きした書式を既定値に戻す
+  source "$BATS_TEST_DIRNAME/../lib/time"
+  __time.uptime() { return 1; }
+  __shift_clock 125000000000
+  run time.elapsed true
+  echo "output: ${output}"
+  [ "$status" -eq 0 ]
+  [ "${output}" == '[elapsed 125 sec]' ]
 }

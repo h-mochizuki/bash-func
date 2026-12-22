@@ -28,7 +28,7 @@ proc.search() {
 }
 
 proc.tree() {
-  # 指定したプロセスを起点にプロセスツリーを表示します
+  # 指定したプロセスの祖先と子孫をプロセスツリーで表示します
   # param1 PID（省略時は全プロセス）
   # stdout プロセスツリー
   # returnCd 0:正常 1:PIDが不正またはツリーを取得できない
@@ -43,6 +43,28 @@ proc.tree() {
     else
       pstree -ap 2>/dev/null
     fi
+  elif [[ -n "$pid" ]];then
+    # pstree がない場合は、ps の結果から見出しと、対象の祖先と子孫の行だけを残す
+    ps -ef --forest 2>/dev/null | awk -v target="$pid" '
+      # child から親をたどり、ancestor に着くかを返す（seen は循環による無限ループの防止）
+      function reaches(child, ancestor,    seen) {
+        while (child in parent && !(child in seen)) {
+          if (child == ancestor) return 1
+          seen[child] = 1
+          child = parent[child]
+        }
+        return 0
+      }
+      { line[NR] = $0; pid[NR] = $2 }
+      NR > 1 { parent[$2] = $3 }
+      END {
+        if (!(target in parent)) exit 1
+        print line[1]
+        for (i = 2; i <= NR; i++) {
+          if (reaches(pid[i], target) || reaches(target, pid[i])) print line[i]
+        }
+      }
+    '
   else
     ps -ef --forest 2>/dev/null
   fi

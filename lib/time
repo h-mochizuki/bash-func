@@ -7,14 +7,25 @@
 #     初期設定
 # ----------------
 # ※ 上書きしたい場合は、このファイルを読み込んだ後で実施してください
-# コマンド処理時間計測フォーマット（date 関数で使用可能なフォーマット）
-export ELAPSED_FORMAT='[elapsed %-S sec]'
+# コマンド処理時間計測フォーマット（date 関数で使用可能なフォーマット。%s は合計秒数）
+export ELAPSED_FORMAT='[elapsed %s sec]'
 
 # ----------------
 #     関数定義
 # ----------------
+__time.uptime() {
+  # システム起動からの経過時間を返します（時計の変更に影響されません）
+  # stdout 経過時間（1/100 秒単位の整数）
+  # returnCd 0:正常 1:取得できない
+  local uptime
+  read -r uptime _ 2>/dev/null </proc/uptime || return 1
+  [[ "${uptime}" =~ ^[0-9]+[.][0-9]{2}$ ]] || return 1
+  echo $(( 10#${uptime/./} ))
+}
+
 time.elapsed() {
   # コマンド処理時間計測を実施します
+  # 計測中に時計が変更された場合は、システム起動からの経過時間で補正します（取得できる環境のみ）
   # param1 コマンド
   # param2+ コマンドパラメータ
   # globals ELAPSED_FORMAT（参照）
@@ -25,6 +36,7 @@ time.elapsed() {
   local allArgs="$*"
   local cmd="${1:-echo -n}";shift
   local args=( "$@" )
+  local startUptime=$(__time.uptime)
   local startTimestamp=$(date +%s%N)
 
   # 処理
@@ -35,7 +47,14 @@ time.elapsed() {
 
   # 実行時間計算
   local endTimestamp=$(date +%s%N)
+  local endUptime=$(__time.uptime)
   local elapsedTime=$(( ${endTimestamp} - ${startTimestamp} ))
+  if [[ -n "${startUptime}" && -n "${endUptime}" ]];then
+    # 精度は時計の方が高いため、0.1 秒以上ずれた場合だけ時計が変更されたとみなして置き換える
+    local uptimeElapsed=$(( (endUptime - startUptime) * 10000000 ))
+    local gap=$(( elapsedTime - uptimeElapsed ))
+    [[ "${gap#-}" -ge 100000000 ]] && elapsedTime="${uptimeElapsed}"
+  fi
   if [[ ${#elapsedTime} -le 10 ]];then
     elapsedTime="000000000${elapsedTime}"
   fi
@@ -43,7 +62,7 @@ time.elapsed() {
   local underSec=${elapsedTime:${#elapsedTime}-9:9}
 
   # 実行時間表示
-  time.diffTimestamp "${sec}.${underSec}" 0 "${ELAPSED_FORMAT:-'[elapsed %-Ss]'}"
+  time.diffTimestamp "${sec}.${underSec}" 0 "${ELAPSED_FORMAT:-'[elapsed %ss]'}"
   return "${result}"
 }
 
@@ -51,7 +70,7 @@ time.diffTimestamp() {
   # 2つのタイムスタンプ間の差分を計算します
   # param1 開始タイムスタンプ
   # param2 終了タイムスタンプ
-  # param3 変換フォーマット
+  # param3 変換フォーマット（デフォルト: %ss。%s は合計秒数、%S は時刻としての秒）
   # stdout 差分
   # returnCd 0:正常終了 1:タイムスタンプが数値以外
   local fromSec="$1"
@@ -60,8 +79,9 @@ time.diffTimestamp() {
   [[ "$fromSec" =~ $number && "$toSec" =~ $number ]] || return 1
   # 小さい方を開始とする（ナノ秒の桁落ちを避けるため、浮動小数点数に変換しない sort で比べる）
   { read -r fromSec; read -r toSec; } < <(printf '%s\n' "$fromSec" "$toSec" | LC_ALL=C sort -n)
-  local format="${3:-%-Ss}"
-  echo $(date -d "0 ${toSec} sec - ${fromSec} sec" -u +"${format}")
+  local format="${3:-%ss}"
+  # %s が合計秒数になるよう、1970-01-01 00:00:00 (UTC) を基準にする
+  echo $(date -d "1970-01-01 ${toSec} sec - ${fromSec} sec" -u +"${format}")
 }
 alias time.diff='time.diffTimestamp'
 
