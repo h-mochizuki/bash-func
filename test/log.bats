@@ -234,3 +234,47 @@ trace : on
 [TRACE]--exec-> echo two
 two' ]
 }
+
+# 現在のディレクトリを cwd にして log.to を実行し、保存されたファイルを確認する
+# param1 期待する保存先（BATS_TEST_TMPDIR からの相対パス）
+# param2 スクリプトのパス（cwd からの相対パス）
+# param3 log.to の前に実行する設定
+# param4+ log.to の引数
+__assert_log_to() {
+  local expected="$1" script="$2" settings="$3";shift 3
+  cd "$BATS_TEST_TMPDIR"
+  rm -rf work
+  mkdir -p work/cwd work/logs 'work/a  b'
+  cd work/cwd
+  cat > "$script" <<EOS
+source '${BATS_TEST_DIRNAME}/../lib/log'
+TIMESTAMP_FORMAT=today
+${settings}
+echo hello | log.to "\$@"
+EOS
+  run bash "$script" "$@"
+  rm -f "$script"
+  local actual="$(cd ..; find . -type f)"
+  echo "settings: ${settings} args: $*"
+  echo "actual: ${actual} expected: ./${expected}"
+  [ "$status" -eq 0 ]
+  [ "$actual" == "./${expected}" ]
+}
+
+@test "log.to : ファイル名を省略した場合は LOG_DIR があればそこに保存する" {
+  __assert_log_to 'logs/app_today.log' ../app.sh 'LOG_DIR=../logs'
+  __assert_log_to 'a  b/app_today.log' ../app.sh 'LOG_DIR="../a  b"'
+  __assert_log_to 'cwd/app_today.log' ../app.sh 'LOG_DIR='
+}
+
+@test "log.to : / を含むファイル名は LOG_DIR を使わずそのまま使う" {
+  __assert_log_to 'cwd/x.log' ../app.sh 'LOG_DIR=../logs; LOG_FILE=./x.log'
+  __assert_log_to 'cwd/x.log' ../app.sh 'LOG_DIR=../logs' ./x.log
+  __assert_log_to 'cwd/x.log' ../app.sh 'LOG_DIR=' ./x.log
+  __assert_log_to 'logs/x.log' ../app.sh 'LOG_DIR=../logs' x.log
+}
+
+@test "log.to : 省略時のファイル名にスクリプト名を使う" {
+  __assert_log_to 'cwd/app_today.log' '../a  b/app.sh' ''
+  __assert_log_to 'cwd/noext_today.log' ../noext ''
+}

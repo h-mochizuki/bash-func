@@ -7,7 +7,7 @@
 #     初期設定
 # ----------------
 # ※ 上書きしたい場合は、このファイルを読み込んだ後で実施してください
-# ログディレクトリ
+# ログディレクトリ（log.to の保存先）
 export LOG_DIR=
 # ログファイル
 export LOG_FILE='%file_%timestamp.log'
@@ -215,11 +215,15 @@ log.error() {
 log.to() {
   # 対象処理を実施してログをファイルに出力します
   # input-stream 入力ストリーム
-  # param1 ログファイル名（デフォルト: <ファイル名>_<タイムスタンプ>.log）
+  # param1 ログファイル名（デフォルト: LOG_FILE の設定値。<ファイル名>_<タイムスタンプ>.log）
   # param2+ 対象処理（指定された場合は、入力ストリームより優先）
   # globals LOG_FILE, LOG_DIR, TIMESTAMP_FORMAT（参照）
   # stdout 対象処理の出力
   # ----
+  # ログファイル名に / が含まれる場合は、LOG_DIR を使わずそのまま使用します。
+  # それ以外は LOG_DIR に保存します。LOG_DIR が空の場合の保存先は次のとおりです。
+  #   param1 を指定した場合: 実行中のスクリプトと同じディレクトリ
+  #   param1 を省略した場合: カレントディレクトリ
   # usage1)
   # {
   #  log.info "message"
@@ -229,14 +233,16 @@ log.to() {
   # usage2)
   # log.to 'operation.log' 'bash' '-c' 'operation.sh'
   local timestamp=$(date +"${TIMESTAMP_FORMAT}")
-  local basefile=$(echo "$0" | sed -e 's/^-*//')
-  local logfile=$(echo "$LOG_FILE" | sed -e "s/%timestamp/$timestamp/g" -e "s/%file/$(basename ${basefile%.*})/g")
+  local basefile=$(basename -- "$0" | sed -e 's/^-*//')
+  local logfile=$(echo "$LOG_FILE" | sed -e "s/%timestamp/$timestamp/g" -e "s/%file/${basefile%.*}/g")
   if [ "$#" -gt 0 ];then
     if [ $(echo "$1" | grep -c '/') -eq 0 ];then
       logfile="${LOG_DIR:-$(dirname -- "$0")}/${1}";shift
     else
       logfile="${1}";shift
     fi
+  elif [[ -n "${LOG_DIR}" && "${logfile}" != */* ]];then
+    logfile="${LOG_DIR}/${logfile}"
   fi
   local cmd
   if [ "$#" -gt 0 ];then
